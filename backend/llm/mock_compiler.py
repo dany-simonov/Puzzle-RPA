@@ -8,6 +8,22 @@ from backend.engine.session import State
 def compile_mock(user_text: str, state: State) -> m.Plan:
     t = user_text.strip().lower()
 
+    # 0. Удаление/скрытие плашек и графиков
+    m_kpi = re.search(r"(убери|удали|скрой)\s+(плашку|карточку|кпи|kpi)\s+(.+)", t)
+    if m_kpi:
+        target = m_kpi.group(3).strip()
+        return m.Plan(
+            commands=[m.RemoveKpiCard(cmd="REMOVE_KPI_CARD", label=target)],
+            reply=f"Убрал плашку «{target}» с дашборда.",
+        )
+    m_chart = re.search(r"(убери|удали|скрой)\s+(?:(\d)-?[йи]?\s+график|график\s+(\d)|(\d)\s+график)", t)
+    if m_chart:
+        slot = int(m_chart.group(2) or m_chart.group(3) or m_chart.group(4) or 1)
+        return m.Plan(
+            commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=slot)],
+            reply=f"Убрал график {slot} с дашборда.",
+        )
+
     # 1. Запрос на план-факт дашборд
     if "план" in t and "факт" in t or "продаж" in t and ("собери" in t or "покажи" in t or "дашборд" in t):
         period_kind = "last_year"

@@ -15,9 +15,9 @@
   <header class="app-header">
     <div class="header-left">
       <div class="brand">
-        <div class="brand-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+        <div class="brand-logo" title="Puzzle RPA BI Agent">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 1.5a2 2 0 0 1 2 2v2.4a2 2 0 0 1-4 0V3.5a2 2 0 0 1 2-2zm0 14.6a2 2 0 0 1 2 2v2.4a2 2 0 0 1-4 0v-2.4a2 2 0 0 1 2-2zM22.5 12a2 2 0 0 1-2 2h-2.4a2 2 0 0 1 0-4h2.4a2 2 0 0 1 2 2zM5.9 12a2 2 0 0 1-2 2H1.5a2 2 0 0 1 0-4h2.4a2 2 0 0 1 2 2zm13.5-7.4a2 2 0 0 1 0 2.8l-1.7 1.7a2 2 0 0 1-2.8-2.8l1.7-1.7a2 2 0 0 1 2.8 0zm-10.8 10.8a2 2 0 0 1 0 2.8l-1.7 1.7a2 2 0 0 1-2.8-2.8l1.7-1.7a2 2 0 0 1 2.8 0zm10.8 2.8a2 2 0 0 1-2.8 0l-1.7-1.7a2 2 0 0 1 2.8-2.8l1.7 1.7a2 2 0 0 1 0 2.8zm-10.8-10.8a2 2 0 0 1-2.8 0l-1.7-1.7a2 2 0 0 1 2.8-2.8l1.7 1.7a2 2 0 0 1 0 2.8z"/>
           </svg>
         </div>
         <div class="brand-info">
@@ -181,15 +181,15 @@
             <div class="filters-row" id="filters-row">
               <div class="filter-group">
                 <label>Регион:</label>
-                <select id="filter-region" multiple></select>
+                <select id="filter-region"></select>
               </div>
               <div class="filter-group">
-                <label>Торговая точка (каскад):</label>
-                <select id="filter-outlet" multiple></select>
+                <label>Торговая точка:</label>
+                <select id="filter-outlet"></select>
               </div>
               <div class="filter-group">
                 <label>Продукт:</label>
-                <select id="filter-product" multiple></select>
+                <select id="filter-product"></select>
               </div>
               <button class="btn btn-sm btn-outline" id="btn-clear-filters" title="Сбросить все выбранные фильтры">
                 Сбросить фильтры
@@ -231,6 +231,10 @@
             <div class="chart-wrapper" id="chart-slot-1-card">
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-1-title">План-факт по периодам</span>
+                <div class="chart-tools">
+                  <button class="chart-tool-btn" data-expand="1" title="Развернуть на всю ширину">⤢</button>
+                  <button class="chart-tool-btn" data-remove="1" title="Скрыть график">×</button>
+                </div>
               </div>
               <div class="chart-plotly" id="chart-slot-1"></div>
             </div>
@@ -238,6 +242,10 @@
             <div class="chart-wrapper" id="chart-slot-2-card">
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-2-title">Структура продаж</span>
+                <div class="chart-tools">
+                  <button class="chart-tool-btn" data-expand="2" title="Развернуть на всю ширину">⤢</button>
+                  <button class="chart-tool-btn" data-remove="2" title="Скрыть график">×</button>
+                </div>
               </div>
               <div class="chart-plotly" id="chart-slot-2"></div>
             </div>
@@ -245,6 +253,10 @@
             <div class="chart-wrapper" id="chart-slot-3-card">
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-3-title">ТОП регионов / точек</span>
+                <div class="chart-tools">
+                  <button class="chart-tool-btn" data-expand="3" title="Развернуть на всю ширину">⤢</button>
+                  <button class="chart-tool-btn" data-remove="3" title="Скрыть график">×</button>
+                </div>
               </div>
               <div class="chart-plotly" id="chart-slot-3"></div>
             </div>
@@ -252,6 +264,10 @@
             <div class="chart-wrapper" id="chart-slot-4-card">
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-4-title">Динамика выполнения плана</span>
+                <div class="chart-tools">
+                  <button class="chart-tool-btn" data-expand="4" title="Развернуть на всю ширину">⤢</button>
+                  <button class="chart-tool-btn" data-remove="4" title="Скрыть график">×</button>
+                </div>
               </div>
               <div class="chart-plotly" id="chart-slot-4"></div>
             </div>

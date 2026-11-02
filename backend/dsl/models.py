@@ -131,6 +131,17 @@ class CopyDashboard(Base):
     new_name: Optional[str] = None
 
 
+class RemoveKpiCard(Base):
+    cmd: Literal["REMOVE_KPI_CARD"]
+    id: Optional[str] = None
+    label: Optional[str] = None
+
+
+class RemoveChart(Base):
+    cmd: Literal["REMOVE_CHART"]
+    slot: int = Field(ge=1, le=4)
+
+
 class Export(Base):
     cmd: Literal["EXPORT"]
     format: Literal["html", "csv", "xlsx"] = "html"
@@ -140,7 +151,7 @@ Command = Annotated[
     Union[
         FetchBaseTable, ShowTable, AddCalcColumn, MutateCalcColumn, RemoveCalcColumn, Undo, Redo,
         BuildDashboard, BindChartSpec, ConfigureControls, ClarifyIntent, SaveDashboard, OpenDashboard,
-        ListDashboards, RenameDashboard, DeleteDashboard, CopyDashboard, Export,
+        ListDashboards, RenameDashboard, DeleteDashboard, CopyDashboard, Export, RemoveKpiCard, RemoveChart,
     ],
     Field(discriminator="cmd"),
 ]

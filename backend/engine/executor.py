@@ -215,6 +215,29 @@ class Executor:
             self._build(session, cmd, plan, events)
         elif isinstance(cmd, m.BindChartSpec):
             self._bind(session, cmd, events)
+        elif isinstance(cmd, m.RemoveKpiCard):
+            s = session.state
+            if not s.has_dashboard:
+                raise ExecError("Дашборд ещё не построен.")
+            new_kpis = []
+            removed_label = cmd.label or "плашка"
+            target = (cmd.id or cmd.label or "").strip().lower()
+            for k in s.kpis:
+                k_id = str(k.get("id", "")).lower()
+                k_lbl = str(k.get("label", "")).lower()
+                if (cmd.id and cmd.id == k.get("id")) or (target and (target in k_id or target in k_lbl or any(w in k_lbl for w in target.split()))):
+                    removed_label = k.get("label", removed_label)
+                    continue
+                new_kpis.append(k)
+            session.commit(s.edit(kpis=tuple(new_kpis)), f"Удалена плашка «{removed_label}»")
+            events.append({"type": "kpi_removed", "label": removed_label})
+        elif isinstance(cmd, m.RemoveChart):
+            s = session.state
+            if not s.has_dashboard:
+                raise ExecError("Дашборд ещё не построен.")
+            new_charts = [c for c in s.charts if c.get("slot") != cmd.slot]
+            session.commit(s.edit(charts=tuple(new_charts)), f"Удалён график {cmd.slot}")
+            events.append({"type": "chart_removed", "slot": cmd.slot})
         elif isinstance(cmd, m.ConfigureControls):
             self._configure(session, cmd, events)
         elif isinstance(cmd, m.ClarifyIntent):

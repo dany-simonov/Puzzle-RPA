@@ -68,34 +68,63 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         if not dim or dim not in df_filtered.columns:
             dim = "period" if "period" in df_filtered.columns else df_filtered.columns[0]
 
+        granularity = state.controls.get("granularity", "month")
+        target_df = df_filtered
+        group_col = dim
+
+        # Adjust time dimension according to granularity switcher
+        if dim == "period":
+            if granularity == "quarter":
+                group_col = "quarter_label"
+                target_df = target_df.with_columns(
+                    pl.concat_str([
+                        pl.col("period").dt.year().cast(pl.Utf8),
+                        pl.lit("-Q"),
+                        pl.col("period").dt.quarter().cast(pl.Utf8)
+                    ]).alias(group_col)
+                )
+            elif granularity == "year":
+                group_col = "year_label"
+                target_df = target_df.with_columns(
+                    pl.col("period").dt.year().cast(pl.Utf8).alias(group_col)
+                )
+
         # Aggregate for this chart
         try:
-            agg_sums = [pl.col(m).sum().alias(m) for m in ws.measures if m in df_filtered.columns]
-            chart_df = df_filtered.group_by(dim, maintain_order=True).agg(agg_sums)
+            agg_sums = [pl.col(m).sum().alias(m) for m in ws.measures if m in target_df.columns]
+            chart_df = target_df.group_by(group_col, maintain_order=True).agg(agg_sums)
             # Add calc columns
             for calc_col in ws.calc:
-                chart_df = formulas.compute_column(chart_df, [dim], calc_col.name, calc_col.formula, ws.step_months)
+                chart_df = formulas.compute_column(chart_df, [group_col], calc_col.name, calc_col.formula, ws.step_months)
             
             # Sort
             if sort_by and sort_by in chart_df.columns:
                 chart_df = chart_df.sort(sort_by, descending=(sort_dir == "desc"))
-            elif dim == "period":
-                chart_df = chart_df.sort("period")
+            elif group_col in ("period", "quarter_label", "year_label"):
+                chart_df = chart_df.sort(group_col)
             
             if top_n:
                 chart_df = chart_df.head(top_n)
 
             # Convert to series dict
-            labels = [v.isoformat() if isinstance(v, date) else str(v) for v in chart_df[dim].to_list()]
+            labels = [v.isoformat() if isinstance(v, date) else str(v) for v in chart_df[group_col].to_list()]
             series_data = {}
             for m in metrics:
                 if m in chart_df.columns:
                     series_data[m] = [None if v is None else round(float(v), 2) for v in chart_df[m].to_list()]
 
+            # Adjust title for granularity if relevant
+            chart_title = title
+            if dim == "period":
+                if granularity == "quarter":
+                    chart_title = chart_title.replace("по периодам", "по кварталам").replace("по месяцам", "по кварталам")
+                elif granularity == "year":
+                    chart_title = chart_title.replace("по периодам", "по годам").replace("по месяцам", "по годам")
+
             chart_payloads.append({
                 "slot": slot,
                 "type": ctype,
-                "title": title,
+                "title": chart_title,
                 "dim": dim,
                 "dim_label": DIMS[dim].label if dim in DIMS else dim,
                 "labels": labels,

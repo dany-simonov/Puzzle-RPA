@@ -168,6 +168,43 @@
       });
     });
 
+    // Chart Tools: Expand / Collapse and Remove
+    document.querySelectorAll('[data-expand]').forEach((btn) => {
+      btn.onclick = () => {
+        const slot = btn.getAttribute('data-expand');
+        const card = document.getElementById(`chart-slot-${slot}-card`);
+        if (card) {
+          card.classList.toggle('full-width');
+          btn.innerText = card.classList.contains('full-width') ? '⤡' : '⤢';
+          btn.title = card.classList.contains('full-width') ? 'Свернуть' : 'Развернуть на всю ширину';
+          const targetDiv = document.getElementById(`chart-slot-${slot}`);
+          if (targetDiv && window.Plotly && targetDiv.data) {
+            setTimeout(() => Plotly.Plots.resize(targetDiv), 80);
+          }
+        }
+      };
+    });
+
+    document.querySelectorAll('[data-remove]').forEach((btn) => {
+      btn.onclick = () => {
+        const slot = btn.getAttribute('data-remove');
+        sendMessage(`Убери ${slot} график`);
+      };
+    });
+
+    // ResizeObserver on .chart-wrapper for smooth live dragging
+    if (window.ResizeObserver) {
+      const resizeObserver = new ResizeObserver((entries) => {
+        for (let entry of entries) {
+          const chartDiv = entry.target.querySelector('.chart-plotly');
+          if (chartDiv && window.Plotly && chartDiv.data) {
+            Plotly.Plots.resize(chartDiv);
+          }
+        }
+      });
+      document.querySelectorAll('.chart-wrapper').forEach((el) => resizeObserver.observe(el));
+    }
+
     // Dashboards search filter in modal
     dashboardsSearch.addEventListener('input', () => {
       const q = dashboardsSearch.value.trim().toLowerCase();
@@ -412,20 +449,19 @@
   }
 
   function renderFilters(options, selected) {
-    populateSelect(filterRegion, options.region || [], selected.region || []);
-    populateSelect(filterOutlet, options.outlet || [], selected.outlet || []);
-    populateSelect(filterProduct, options.product || [], selected.product || []);
+    populateSelect(filterRegion, options.region || [], selected.region || [], "Все регионы");
+    populateSelect(filterOutlet, options.outlet || [], selected.outlet || [], "Все торговые точки");
+    populateSelect(filterProduct, options.product || [], selected.product || [], "Все продукты");
   }
 
-  function populateSelect(selectEl, allValues, selectedValues) {
-    // Preserve focus / selection
-    const prevSelected = new Set(selectedValues);
-    selectEl.innerHTML = '';
+  function populateSelect(selectEl, allValues, selectedValues, placeholder) {
+    const prev = selectedValues && selectedValues.length ? selectedValues[0] : "";
+    selectEl.innerHTML = `<option value="">${placeholder}</option>`;
     allValues.forEach((val) => {
       const opt = document.createElement('option');
       opt.value = val;
       opt.innerText = val;
-      if (prevSelected.has(val)) {
+      if (val === prev) {
         opt.selected = true;
       }
       selectEl.appendChild(opt);
@@ -433,9 +469,9 @@
   }
 
   function onFilterChange() {
-    const selectedRegion = Array.from(filterRegion.selectedOptions).map((o) => o.value);
-    const selectedOutlet = Array.from(filterOutlet.selectedOptions).map((o) => o.value);
-    const selectedProduct = Array.from(filterProduct.selectedOptions).map((o) => o.value);
+    const selectedRegion = filterRegion.value ? [filterRegion.value] : [];
+    const selectedOutlet = filterOutlet.value ? [filterOutlet.value] : [];
+    const selectedProduct = filterProduct.value ? [filterProduct.value] : [];
 
     updateControls({
       filters: {
@@ -475,16 +511,19 @@
       }
 
       const layout = {
-        margin: { t: 20, r: 20, l: 60, b: 50 },
+        margin: { t: 25, r: 25, l: 65, b: 50 },
         paper_bgcolor: 'transparent',
         plot_bgcolor: 'transparent',
         font: { family: 'Inter, Segoe UI, sans-serif', size: 11, color: '#64748B' },
         hovermode: 'closest',
+        barmode: 'group',
+        bargap: 0.24,
+        bargroupgap: 0.08,
         showlegend: Object.keys(c.series).length > 1,
-        legend: { orientation: 'h', y: -0.2, x: 0 },
+        legend: { orientation: 'h', y: -0.18, x: 0 },
         xaxis: {
           showgrid: false,
-          tickangle: c.labels.length > 8 ? -35 : 0,
+          tickangle: c.labels.length > 8 ? -30 : 0,
         },
         yaxis: {
           gridcolor: '#F1F5F9',

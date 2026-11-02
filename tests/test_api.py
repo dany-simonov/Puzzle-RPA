@@ -23,7 +23,8 @@ def test_demo_prompts(client):
     res = client.get("/api/demo/prompts")
     assert res.status_code == 200
     cats = res.json()
-    assert len(cats) >= 4
+    assert len(cats) >= 1
+    assert len(cats[0]["items"]) >= 6
     assert any("План-факт" in item["title"] for item in cats[0]["items"])
 
 
@@ -56,11 +57,19 @@ def test_chat_and_controls_pipeline(client):
     assert res3.status_code == 200
     assert res3.json()["state"]["controls"]["filters"]["region"] == ["Центральный"]
 
-    # 4. Undo
+    # 4. Remove KPI card
+    res_kpi = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Убери плашку Динамика к прошлому периоду"
+    })
+    assert res_kpi.status_code == 200
+    assert not any("динамик" in str(k["label"]).lower() for k in res_kpi.json()["state"]["kpis"])
+
+    # 5. Undo
     res_undo = client.post(f"/api/session/{sid}/undo")
     assert res_undo.status_code == 200
 
-    # 5. Export
+    # 6. Export
     res_exp = client.get(f"/api/session/{sid}/export/xlsx")
     assert res_exp.status_code == 200
     assert res_exp.headers["content-type"].startswith("application/vnd.openxmlformats")

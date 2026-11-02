@@ -84,14 +84,20 @@ SYSTEM_PROMPT = """Ты — аналитический ИИ-компилятор
 
 6. REMOVE_CALC_COLUMN: удалить расчётную колонку: {"cmd": "REMOVE_CALC_COLUMN", "name": "..."}
 
-7. BIND_CHART_SPEC: изменить или перестроить конкретный график:
+8. BIND_CHART_SPEC: изменить или перестроить конкретный график:
    - slot: 1..4 (1=верхний левый, 2=верхний правый, 3=нижний левый ТОП, 4=нижний правый динамика)
    - sort_by: имя колонки для сортировки (например новая расчетная колонка)
    - sort_dir: "asc" | "desc"
    - metrics: список отображаемых метрик (например ["exec_pct"])
    - title (опционально), chart_type (опционально)
 
-8. CONFIGURE_CONTROLS: изменение фильтров и переключателей в дашборде:
+9. REMOVE_KPI_CARD: скрыть или удалить KPI-карточку (плашку):
+   - id или label: название плашки (например "динамика", "план", "факт", "отклонение")
+
+10. REMOVE_CHART: скрыть или удалить график:
+   - slot: 1..4
+
+11. CONFIGURE_CONTROLS: изменение фильтров и переключателей в дашборде:
    - filters: {"region": ["Центральный"], ...}
    - clear_filters: ["region"] или ["*"] для сброса
    - slice: "region" | "outlet" | "product" | "category" | "client"
@@ -173,6 +179,24 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
         return m.Plan(
             commands=[m.Export(cmd="EXPORT", format=fmt)],
             reply=f"Подготавливаю файл для скачивания в формате {fmt.upper()}...",
+        )
+
+    # Remove KPI card
+    m_kpi = re.search(r"^(убери|удали|скрой)\s+(плашку|карточку|кпи|kpi)\s+(.+)$", t)
+    if m_kpi:
+        target = m_kpi.group(3).strip()
+        return m.Plan(
+            commands=[m.RemoveKpiCard(cmd="REMOVE_KPI_CARD", label=target)],
+            reply=f"Убрал плашку «{target}» с дашборда.",
+        )
+
+    # Remove chart
+    m_chart = re.search(r"^(убери|удали|скрой)\s+(?:(\d)-?[йи]?\s+график|график\s+(\d)|(\d)\s+график)", t)
+    if m_chart:
+        slot = int(m_chart.group(1) or m_chart.group(2) or m_chart.group(3))
+        return m.Plan(
+            commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=slot)],
+            reply=f"Убрал график {slot} с дашборда.",
         )
 
     return None
