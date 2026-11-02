@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+polars
+pyarrow
+duckdb
+sqlglot
+pydantic
+httpx
+python-dotenv
+xlsxwriter
+pytest
+pytest-asyncio

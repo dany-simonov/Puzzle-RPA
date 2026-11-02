@@ -1,0 +1,60 @@
+ПОЧЕМУ НЕ ЗАПУСКАЕТСЯ DOCKER DESKTOP И КАК ЭТО ЧИНИТЬ
+=======================================================
+
+Диагностика (на 02.11.2026, 23:24):
+- Docker CLI 29.8.1 установлен, но движок (daemon) не запущен.
+- Ошибка из Docker Desktop:
+    mounting cli-tools iso: reading /c/Program Files/Docker/Docker/resources/wsl/docker-wsl-cli.iso.sha256:
+    no such file or directory
+- Сейчас файлы на месте:
+    C:\Program Files\Docker\Docker\resources\wsl\docker-wsl-cli.iso         (~790 МБ)
+    C:\Program Files\Docker\Docker\resources\wsl\docker-wsl-cli.iso.sha256
+    C:\Program Files\Docker\Docker\resources\docker-desktop.iso
+- WSL2 включён, дистрибутив docker-desktop существует (состояние Stopped).
+- Вывод: ошибка, скорее всего, случилась в момент, когда Docker Desktop обновлялся/переустанавливался
+  (файла в тот момент не было), либо WSL не смог подмонтировать диск C: внутрь дистрибутива.
+  Установка не битая — нужно просто перезапустить стек WSL + Docker.
+
+ШАГ 1. ПЕРЕЗАПУСК (чаще всего этого достаточно)
+------------------------------------------------
+1. Закрой Docker Desktop полностью (значок в трее -> Quit Docker Desktop).
+2. Открой PowerShell ОТ ИМЕНИ АДМИНИСТРАТОРА и выполни:
+       wsl --shutdown
+       wsl --update
+3. Запусти Docker Desktop снова и подожди 1-2 минуты (в левом нижнем углу должно стать "Engine running").
+4. Проверь в обычном PowerShell:
+       docker version
+       docker run --rm hello-world
+
+ШАГ 2. ЕСЛИ ОШИБКА ПОВТОРЯЕТСЯ - ПЕРЕЗАПУСК СЛУЖБ И ДИСТРИБУТИВА
+----------------------------------------------------------------
+PowerShell от администратора:
+       Stop-Process -Name "Docker Desktop" -Force -ErrorAction SilentlyContinue
+       net stop com.docker.service
+       wsl --shutdown
+       wsl --unregister docker-desktop
+       net start com.docker.service
+Потом снова запусти Docker Desktop (дистрибутив docker-desktop создастся заново).
+Образы и тома хранятся в отдельном диске docker-desktop-data/ext4.vhdx,
+у тебя там ничего важного по проекту нет, так что терять нечего.
+
+ШАГ 3. ЕСЛИ И ЭТО НЕ ПОМОГЛО - РЕМОНТ УСТАНОВКИ
+------------------------------------------------
+1. Settings Windows -> Apps -> Docker Desktop -> Modify (или Uninstall).
+2. Скачай свежий установщик с https://www.docker.com/products/docker-desktop/
+   и поставь поверх (галочка "Use WSL 2 instead of Hyper-V").
+3. Перезагрузи компьютер.
+
+ПРОВЕРЬ ТАКЖЕ
+-------------
+- Включена виртуализация в BIOS (Task Manager -> Производительность -> ЦП -> "Виртуализация: включено").
+- Включены компоненты Windows: "Платформа виртуальной машины" и "Подсистема Windows для Linux"
+  (optionalfeatures.exe).
+- Антивирус не карантинит файлы из C:\Program Files\Docker\ (из-за этого пропадают .iso/.sha256).
+
+КАК ЭТО ВЛИЯЕТ НА ПРОЕКТ
+------------------------
+Проект НЕ блокируется Docker'ом. Разработка идёт на DuckDB (читает CSV напрямую) и SQLite
+для хранения дашбордов. Слой доступа к данным написан так, что PostgreSQL подключается
+заменой переменной окружения. Когда Docker заработает, поднимем docker-compose с PostgreSQL
+(read-only пользователь) и сделаем финальный прогон демо на нём.
