@@ -1,0 +1,731 @@
+/**
+ * Puzzle RPA BI — Interactive Client Application
+ * Zero Data Leakage Architecture (Client-Side Rendering & Filtering)
+ */
+
+(function () {
+  'use strict';
+
+  // 1. Session Initialization
+  let sessionId = sessionStorage.getItem('puzzle_bi_sid');
+  if (!sessionId) {
+    sessionId = 's_' + Math.random().toString(36).substring(2, 10);
+    sessionStorage.setItem('puzzle_bi_sid', sessionId);
+  }
+
+  let currentState = null;
+  let isSending = false;
+
+  // DOM Elements
+  const chatMessages = document.getElementById('chat-messages');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+  const btnSend = document.getElementById('btn-send');
+  const btnUndo = document.getElementById('btn-undo');
+  const btnRedo = document.getElementById('btn-redo');
+  const btnNewChat = document.getElementById('btn-new-chat');
+  const demoChipsContainer = document.getElementById('demo-chips');
+
+  const canvasEmpty = document.getElementById('canvas-empty');
+  const dashboardContent = document.getElementById('dashboard-content');
+  const canvasMetaHeader = document.getElementById('dashboard-meta-header');
+  const canvasDashTitle = document.getElementById('canvas-dash-title');
+  const canvasDashPeriod = document.getElementById('canvas-dash-period');
+
+  const kpiGrid = document.getElementById('kpi-grid');
+  const narrativeBox = document.getElementById('narrative-box');
+  const narrativeBody = document.getElementById('narrative-body');
+
+  const filterRegion = document.getElementById('filter-region');
+  const filterOutlet = document.getElementById('filter-outlet');
+  const filterProduct = document.getElementById('filter-product');
+  const btnClearFilters = document.getElementById('btn-clear-filters');
+  const sliceSwitchers = document.getElementById('slice-switchers');
+  const granularitySwitchers = document.getElementById('granularity-switchers');
+
+  // Modals & Export
+  const btnOpenDashboards = document.getElementById('btn-open-dashboards');
+  const modalDashboards = document.getElementById('modal-dashboards');
+  const btnCloseDashboards = document.getElementById('btn-close-dashboards');
+  const dashboardsList = document.getElementById('dashboards-list');
+  const dashboardsSearch = document.getElementById('dashboards-search');
+  const dashboardsCount = document.getElementById('dashboards-count');
+
+  const btnOpenAudit = document.getElementById('btn-open-audit');
+  const modalAudit = document.getElementById('modal-audit');
+  const btnCloseAudit = document.getElementById('btn-close-audit');
+  const auditTbody = document.getElementById('audit-tbody');
+
+  const btnExportMenu = document.getElementById('btn-export-menu');
+  const exportDropdown = document.getElementById('export-dropdown');
+  const tableRowsBadge = document.getElementById('table-rows-badge');
+
+  // ================= Init =================
+  async function init() {
+    setupEventListeners();
+    await loadDemoPrompts();
+    await refreshDashboardsCount();
+    await fetchSessionState();
+  }
+
+  // ================= Event Listeners =================
+  function setupEventListeners() {
+    // Chat submit
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (text && !isSending) {
+        sendMessage(text);
+      }
+    });
+
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        chatForm.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    // Undo / Redo
+    btnUndo.addEventListener('click', async () => {
+      await fetchApi(`/api/session/${sessionId}/undo`, { method: 'POST' });
+      await fetchSessionState();
+    });
+
+    btnRedo.addEventListener('click', async () => {
+      await fetchApi(`/api/session/${sessionId}/redo`, { method: 'POST' });
+      await fetchSessionState();
+    });
+
+    btnNewChat.addEventListener('click', () => {
+      sessionStorage.removeItem('puzzle_bi_sid');
+      window.location.reload();
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        const tabId = btn.getAttribute('data-tab');
+        const target = document.getElementById(tabId);
+        if (target) target.classList.add('active');
+      });
+    });
+
+    // Export Dropdown
+    btnExportMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      btnExportMenu.parentElement.classList.toggle('show');
+    });
+
+    document.addEventListener('click', () => {
+      document.querySelectorAll('.dropdown').forEach((d) => d.classList.remove('show'));
+    });
+
+    exportDropdown.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const fmt = link.getAttribute('data-export');
+        window.open(`/api/session/${sessionId}/export/${fmt}`, '_blank');
+      });
+    });
+
+    // Modals
+    btnOpenDashboards.addEventListener('click', openDashboardsModal);
+    btnCloseDashboards.addEventListener('click', () => modalDashboards.classList.remove('show'));
+
+    btnOpenAudit.addEventListener('click', openAuditModal);
+    btnCloseAudit.addEventListener('click', () => modalAudit.classList.remove('show'));
+
+    // Filter Changes (Reactive & Instant <15ms)
+    filterRegion.addEventListener('change', onFilterChange);
+    filterOutlet.addEventListener('change', onFilterChange);
+    filterProduct.addEventListener('change', onFilterChange);
+
+    btnClearFilters.addEventListener('click', async () => {
+      await updateControls({ clear_filters: ['*'] });
+    });
+
+    // Slice Switchers (Pills)
+    sliceSwitchers.querySelectorAll('.pill').forEach((pill) => {
+      pill.addEventListener('click', async () => {
+        sliceSwitchers.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        const slice = pill.getAttribute('data-slice');
+        await updateControls({ slice: slice });
+      });
+    });
+
+    // Granularity Switchers
+    granularitySwitchers.querySelectorAll('.pill').forEach((pill) => {
+      pill.addEventListener('click', async () => {
+        granularitySwitchers.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        const gran = pill.getAttribute('data-gran');
+        await updateControls({ granularity: gran });
+      });
+    });
+
+    // Dashboards search filter in modal
+    dashboardsSearch.addEventListener('input', () => {
+      const q = dashboardsSearch.value.trim().toLowerCase();
+      document.querySelectorAll('.dashboard-card-item').forEach((item) => {
+        const text = item.innerText.toLowerCase();
+        item.style.display = text.includes(q) ? 'flex' : 'none';
+      });
+    });
+
+    // CSV table export button
+    const btnCsvTable = document.getElementById('btn-export-table-csv');
+    if (btnCsvTable) {
+      btnCsvTable.addEventListener('click', () => {
+        window.open(`/api/session/${sessionId}/export/csv`, '_blank');
+      });
+    }
+  }
+
+  // ================= API Calls =================
+  async function fetchApi(url, options = {}) {
+    try {
+      const res = await fetch(url, options);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || 'Ошибка сервера');
+      }
+      return await res.json();
+    } catch (e) {
+      console.error('API Error:', e);
+      throw e;
+    }
+  }
+
+  async function fetchSessionState() {
+    try {
+      const state = await fetchApi(`/api/session/${sessionId}/state`);
+      renderState(state);
+    } catch (e) {
+      console.log('No active session state yet');
+    }
+  }
+
+  async function sendMessage(text) {
+    isSending = true;
+    chatInput.value = '';
+    btnSend.disabled = true;
+
+    // Append User Bubble
+    appendUserMessage(text);
+
+    // Append Bot Thinking Placeholder
+    const thinkingId = 'thinking_' + Date.now();
+    appendBotMessage('<span class="thinking-spinner">⏳ Анализирую запрос...</span>', thinkingId);
+
+    try {
+      const data = await fetchApi('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, message: text }),
+      });
+
+      // Remove thinking indicator
+      const thinkingEl = document.getElementById(thinkingId);
+      if (thinkingEl) thinkingEl.remove();
+
+      // Process Bot Response
+      handleChatResponse(data);
+
+      // Render updated UI state
+      if (data.state) {
+        renderState(data.state);
+      }
+
+      await refreshDashboardsCount();
+    } catch (err) {
+      const thinkingEl = document.getElementById(thinkingId);
+      if (thinkingEl) {
+        thinkingEl.innerHTML = `<span style="color:var(--danger)">⚠️ Ошибка: ${err.message}</span>`;
+      }
+    } finally {
+      isSending = false;
+      btnSend.disabled = false;
+      chatInput.focus();
+    }
+  }
+
+  async function updateControls(delta) {
+    try {
+      const res = await fetchApi(`/api/session/${sessionId}/controls`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(delta),
+      });
+      if (res.state) {
+        renderState(res.state);
+      }
+    } catch (e) {
+      console.error('Failed to update controls', e);
+    }
+  }
+
+  // ================= Chat Rendering =================
+  function appendUserMessage(text) {
+    const msg = document.createElement('div');
+    msg.className = 'message message-user';
+    msg.innerHTML = `<div class="msg-content">${escapeHtml(text)}</div>`;
+    chatMessages.appendChild(msg);
+    scrollChatBottom();
+  }
+
+  function appendBotMessage(htmlContent, id = null) {
+    const msg = document.createElement('div');
+    msg.className = 'message message-bot';
+    if (id) msg.id = id;
+    msg.innerHTML = `
+      <div class="msg-avatar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="4" y="8" width="16" height="12" rx="4"/><circle cx="9" cy="14" r="1.5"/><circle cx="15" cy="14" r="1.5"/></svg>
+      </div>
+      <div class="msg-content">${htmlContent}</div>
+    `;
+    chatMessages.appendChild(msg);
+    scrollChatBottom();
+  }
+
+  function handleChatResponse(data) {
+    let html = `<p>${escapeHtml(data.reply || '')}</p>`;
+
+    // Check for special events
+    if (data.events && data.events.length > 0) {
+      data.events.forEach((ev) => {
+        if (ev.type === 'clarify') {
+          html += `
+            <div class="msg-clarify-card">
+              <div class="clarify-q">${escapeHtml(ev.question)}</div>
+              <div class="clarify-options">
+                ${ev.options.map((opt) => `<button class="clarify-btn" data-query="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`).join('')}
+              </div>
+            </div>
+          `;
+        } else if (ev.type === 'security') {
+          html += `
+            <div class="msg-security-alert">
+              🛡️ <strong>Безопасность (Уровень ${ev.level}):</strong> ${escapeHtml(ev.message)}
+              <div style="font-size:10px; margin-top:4px; opacity:0.8;">Правило: ${escapeHtml(ev.rule || ev.code)}</div>
+            </div>
+          `;
+        } else if (ev.type === 'saved') {
+          html += `<div class="msg-hint">💾 Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta.title)}»</strong> (v${ev.meta.version}).</div>`;
+        } else if (ev.type === 'calc') {
+          html += `<div class="msg-hint">⚡ Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
+        }
+      });
+    }
+
+    appendBotMessage(html);
+
+    // Bind clarify button clicks
+    chatMessages.querySelectorAll('.clarify-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const q = btn.getAttribute('data-query');
+        sendMessage(q);
+      };
+    });
+  }
+
+  function scrollChatBottom() {
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  // ================= State & Visual Rendering =================
+  function renderState(state) {
+    currentState = state;
+
+    // Update Undo / Redo buttons
+    btnUndo.disabled = !state.history || state.history.length <= 1;
+    btnRedo.disabled = false; // Enabled if possible
+
+    if (!state.has_dashboard) {
+      canvasEmpty.style.display = 'flex';
+      dashboardContent.style.display = 'none';
+      canvasMetaHeader.style.display = 'none';
+      tableRowsBadge.innerText = '0';
+      return;
+    }
+
+    // Show Dashboard
+    canvasEmpty.style.display = 'none';
+    dashboardContent.style.display = 'flex';
+    canvasMetaHeader.style.display = 'flex';
+    canvasDashTitle.innerText = state.title || 'Дашборд';
+    canvasDashPeriod.innerText = state.period_label || 'Весь период';
+
+    // 1. Render KPIs
+    renderKPIs(state.kpis || []);
+
+    // 2. Render Narrative Summary Box
+    if (state.narrative) {
+      narrativeBox.style.display = 'flex';
+      narrativeBody.innerHTML = state.narrative;
+    } else {
+      narrativeBox.style.display = 'none';
+    }
+
+    // 3. Render Controls & Dropdowns
+    renderFilters(state.filter_options || {}, state.controls.filters || {});
+    renderSwitchers(state.controls || {});
+
+    // 4. Render 4 Plotly Charts
+    renderCharts(state.charts || []);
+
+    // 5. Render Table Preview
+    renderTable(state.table_preview);
+  }
+
+  function renderKPIs(kpis) {
+    kpiGrid.innerHTML = '';
+    kpis.forEach((k) => {
+      const card = document.createElement('div');
+      card.className = 'kpi-card';
+
+      let statusHtml = '';
+      if (k.value !== null && k.value !== undefined) {
+        if (k.id === 'kpi_exec') {
+          const val = Number(k.value);
+          const cls = val >= 100 ? 'status-green' : (val >= 90 ? 'status-amber' : 'status-red');
+          statusHtml = `<span class="kpi-status-tag ${cls}">${val >= 100 ? '● Выполнен' : '● Отставание'}</span>`;
+        } else if (k.type === 'dynamics') {
+          const val = Number(k.value);
+          const cls = val >= 0 ? 'status-green' : 'status-red';
+          const arrow = val >= 0 ? '▲ +' : '▼ ';
+          statusHtml = `<span class="kpi-status-tag ${cls}">${arrow}${Math.abs(val).toFixed(1)}%</span>`;
+        }
+      }
+
+      card.innerHTML = `
+        <div class="kpi-card-label">${escapeHtml(k.label)}</div>
+        <div class="kpi-card-value">${escapeHtml(k.text || 'н/д')}</div>
+        ${statusHtml}
+      `;
+      kpiGrid.appendChild(card);
+    });
+  }
+
+  function renderFilters(options, selected) {
+    populateSelect(filterRegion, options.region || [], selected.region || []);
+    populateSelect(filterOutlet, options.outlet || [], selected.outlet || []);
+    populateSelect(filterProduct, options.product || [], selected.product || []);
+  }
+
+  function populateSelect(selectEl, allValues, selectedValues) {
+    // Preserve focus / selection
+    const prevSelected = new Set(selectedValues);
+    selectEl.innerHTML = '';
+    allValues.forEach((val) => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.innerText = val;
+      if (prevSelected.has(val)) {
+        opt.selected = true;
+      }
+      selectEl.appendChild(opt);
+    });
+  }
+
+  function onFilterChange() {
+    const selectedRegion = Array.from(filterRegion.selectedOptions).map((o) => o.value);
+    const selectedOutlet = Array.from(filterOutlet.selectedOptions).map((o) => o.value);
+    const selectedProduct = Array.from(filterProduct.selectedOptions).map((o) => o.value);
+
+    updateControls({
+      filters: {
+        region: selectedRegion,
+        outlet: selectedOutlet,
+        product: selectedProduct,
+      },
+    });
+  }
+
+  function renderSwitchers(ctrl) {
+    if (ctrl.slice) {
+      sliceSwitchers.querySelectorAll('.pill').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-slice') === ctrl.slice);
+      });
+    }
+    if (ctrl.granularity) {
+      granularitySwitchers.querySelectorAll('.pill').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-gran') === ctrl.granularity);
+      });
+    }
+  }
+
+  // ================= 4 Plotly Charts Rendering =================
+  function renderCharts(charts) {
+    charts.forEach((c) => {
+      const slot = c.slot;
+      const titleEl = document.getElementById(`chart-slot-${slot}-title`);
+      const targetDiv = document.getElementById(`chart-slot-${slot}`);
+      if (!targetDiv) return;
+
+      if (titleEl) titleEl.innerText = c.title || `График ${slot}`;
+
+      if (!c.labels || c.labels.length === 0) {
+        targetDiv.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:13px;">Нет данных для выбранных фильтров</div>`;
+        return;
+      }
+
+      const layout = {
+        margin: { t: 20, r: 20, l: 60, b: 50 },
+        paper_bgcolor: 'transparent',
+        plot_bgcolor: 'transparent',
+        font: { family: 'Inter, Segoe UI, sans-serif', size: 11, color: '#64748B' },
+        hovermode: 'closest',
+        showlegend: Object.keys(c.series).length > 1,
+        legend: { orientation: 'h', y: -0.2, x: 0 },
+        xaxis: {
+          showgrid: false,
+          tickangle: c.labels.length > 8 ? -35 : 0,
+        },
+        yaxis: {
+          gridcolor: '#F1F5F9',
+          zerolinecolor: '#E2E8F0',
+        },
+      };
+
+      let traces = [];
+      const keys = Object.keys(c.series);
+
+      if (c.type === 'donut') {
+        const metricName = keys[0];
+        traces = [{
+          labels: c.labels,
+          values: c.series[metricName],
+          type: 'pie',
+          hole: 0.55,
+          textinfo: 'label+percent',
+          hoverinfo: 'label+value+percent',
+          marker: {
+            colors: ['#2563EB', '#38BDF8', '#10B981', '#F59E0B', '#6366F1', '#EC4899', '#CBD5E1'],
+          },
+        }];
+        layout.showlegend = false;
+      } else if (c.type === 'hbar') {
+        const metricName = keys[0];
+        traces = [{
+          x: c.series[metricName],
+          y: c.labels,
+          type: 'bar',
+          orientation: 'h',
+          marker: {
+            color: '#2563EB',
+            line: { width: 0 },
+          },
+        }];
+        layout.yaxis.autorange = 'reversed';
+      } else if (c.type === 'line') {
+        keys.forEach((k, idx) => {
+          traces.push({
+            name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),
+            x: c.labels,
+            y: c.series[k],
+            type: 'scatter',
+            mode: 'lines+markers',
+            line: { width: 3, color: idx === 0 ? '#2563EB' : '#10B981' },
+            marker: { size: 6 },
+          });
+        });
+
+        // Add 100% threshold line if needed
+        if (c.threshold) {
+          layout.shapes = [{
+            type: 'line',
+            xref: 'paper',
+            x0: 0,
+            x1: 1,
+            y0: c.threshold,
+            y1: c.threshold,
+            line: { color: '#EF4444', width: 2, dash: 'dot' },
+          }];
+        }
+      } else {
+        // Grouped bar or standard bar
+        const palette = ['#2563EB', '#93C5FD', '#10B981'];
+        keys.forEach((k, idx) => {
+          traces.push({
+            name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),
+            x: c.labels,
+            y: c.series[k],
+            type: 'bar',
+            marker: { color: palette[idx % palette.length] },
+          });
+        });
+      }
+
+      Plotly.newPlot(targetDiv, traces, layout, {
+        responsive: true,
+        displayModeBar: false,
+      });
+    });
+  }
+
+  // ================= Table Preview Rendering =================
+  function renderTable(table) {
+    const thead = document.getElementById('data-table-head');
+    const tbody = document.getElementById('data-table-body');
+    const infoText = document.getElementById('table-info-text');
+
+    if (!table || !table.rows || table.rows.length === 0) {
+      thead.innerHTML = '';
+      tbody.innerHTML = '<tr><td style="padding:20px;text-align:center;color:var(--text-muted)">Таблица пуста</td></tr>';
+      tableRowsBadge.innerText = '0';
+      return;
+    }
+
+    tableRowsBadge.innerText = table.total_rows.toLocaleString('ru-RU');
+    infoText.innerText = `Показано ${table.rows.length} из ${table.total_rows.toLocaleString('ru-RU')} строк плоской витрины`;
+
+    // Headers
+    thead.innerHTML = `<tr>${table.columns.map((c) => `<th>${escapeHtml(c.label || c.name)}</th>`).join('')}</tr>`;
+
+    // Rows
+    tbody.innerHTML = table.rows
+      .map((row) => {
+        return `<tr>${table.columns
+          .map((c) => {
+            const val = row[c.name];
+            let formatted = val;
+            if (val === null || val === undefined) formatted = '—';
+            else if (typeof val === 'number') {
+              formatted = val.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+            }
+            return `<td>${escapeHtml(String(formatted))}</td>`;
+          })
+          .join('')}</tr>`;
+      })
+      .join('');
+  }
+
+  // ================= Demo Prompts Chips =================
+  async function loadDemoPrompts() {
+    try {
+      const cats = await fetchApi('/api/demo/prompts');
+      demoChipsContainer.innerHTML = '';
+      cats.forEach((cat) => {
+        cat.items.forEach((item) => {
+          const chip = document.createElement('button');
+          chip.className = 'chip';
+          chip.innerText = item.title;
+          chip.title = item.text;
+          chip.onclick = () => {
+            sendMessage(item.text);
+          };
+          demoChipsContainer.appendChild(chip);
+        });
+      });
+    } catch (e) {
+      console.log('Could not load demo prompts', e);
+    }
+  }
+
+  // ================= Saved Dashboards Modal =================
+  async function openDashboardsModal() {
+    modalDashboards.classList.add('show');
+    dashboardsList.innerHTML = '<div style="padding:16px;text-align:center">Загрузка каталога...</div>';
+    try {
+      const items = await fetchApi('/api/dashboards');
+      renderDashboardsList(items);
+    } catch (e) {
+      dashboardsList.innerHTML = `<div style="color:var(--danger)">Не удалось загрузить список: ${e.message}</div>`;
+    }
+  }
+
+  function renderDashboardsList(items) {
+    if (!items || items.length === 0) {
+      dashboardsList.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted)">Нет сохранённых дашбордов</div>';
+      return;
+    }
+
+    dashboardsList.innerHTML = items
+      .map((item) => `
+        <div class="dashboard-card-item">
+          <div>
+            <div class="dash-item-title">${escapeHtml(item.title)}</div>
+            <div class="dash-item-meta">${escapeHtml(item.query)} • v${item.version} • ${new Date(item.updated_at).toLocaleDateString('ru-RU')}</div>
+          </div>
+          <div class="dash-item-actions">
+            <button class="btn btn-sm btn-primary" onclick="window.openDashboardById('${item.id}')">Открыть</button>
+            <button class="btn btn-sm btn-secondary" onclick="window.copyDashboardById('${item.id}')">Копия</button>
+            <button class="btn btn-sm btn-outline" style="color:var(--danger)" onclick="window.deleteDashboardById('${item.id}')">Удалить</button>
+          </div>
+        </div>
+      `)
+      .join('');
+  }
+
+  window.openDashboardById = async function (did) {
+    modalDashboards.classList.remove('show');
+    const res = await fetchApi(`/api/dashboards/${did}/open?sid=${sessionId}`, { method: 'POST' });
+    if (res.state) renderState(res.state);
+  };
+
+  window.copyDashboardById = async function (did) {
+    await fetchApi(`/api/dashboards/${did}/copy`, { method: 'POST' });
+    await openDashboardsModal();
+    await refreshDashboardsCount();
+  };
+
+  window.deleteDashboardById = async function (did) {
+    if (confirm('Вы уверены, что хотите удалить этот дашборд?')) {
+      await fetchApi(`/api/dashboards/${did}`, { method: 'DELETE' });
+      await openDashboardsModal();
+      await refreshDashboardsCount();
+    }
+  };
+
+  async function refreshDashboardsCount() {
+    try {
+      const list = await fetchApi('/api/dashboards');
+      dashboardsCount.innerText = list.length;
+    } catch (e) {}
+  }
+
+  // ================= Security Audit Modal =================
+  async function openAuditModal() {
+    modalAudit.classList.add('show');
+    auditTbody.innerHTML = '<tr><td colspan="5" style="text-align:center">Загрузка журнала ИБ...</td></tr>';
+    try {
+      const records = await fetchApi('/api/meta/audit');
+      if (!records || records.length === 0) {
+        auditTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Событий безопасности пока не зафиксировано</td></tr>';
+        return;
+      }
+      auditTbody.innerHTML = records
+        .map((r) => `
+          <tr>
+            <td>${r.ts ? r.ts.replace('T', ' ').substring(0, 19) : ''}</td>
+            <td><strong>${escapeHtml(r.event || '')}</strong></td>
+            <td>${r.level !== undefined ? 'Уровень ' + r.level : '—'}</td>
+            <td><code>${escapeHtml(r.rule || r.code || '')}</code></td>
+            <td>${escapeHtml(r.input || r.message || '')}</td>
+          </tr>
+        `)
+        .join('');
+    } catch (e) {
+      auditTbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger)">Ошибка: ${e.message}</td></tr>`;
+    }
+  }
+
+  // Utilities
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  // Run on page load
+  document.addEventListener('DOMContentLoaded', init);
+})();
