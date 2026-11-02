@@ -79,6 +79,7 @@ class BindChartSpec(Base):
     sort_by: Optional[str] = None
     sort_dir: Optional[Literal["asc", "desc"]] = None
     top_n: Optional[int] = Field(default=None, ge=1, le=50)
+    last_period: Optional[bool] = None
 
 
 class ConfigureControls(Base):

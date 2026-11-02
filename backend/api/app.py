@@ -174,7 +174,8 @@ async def export_endpoint(sid: str, fmt: str):
     disp = f'attachment; filename="dashboard.{fmt}"; filename*=UTF-8\'\'{quoted}.{fmt}'
 
     if fmt == "html":
-        content = export_html(session.state)
+        ui_state = build_ui_state(session.state, source)
+        content = export_html(session.state, chart_payloads=ui_state.get("charts"))
         return HTMLResponse(content=content, headers={"Content-Disposition": disp})
     elif fmt == "xlsx":
         content = export_xlsx(session.state)

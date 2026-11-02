@@ -96,3 +96,44 @@ def test_frontend_serving(client):
     res_js = client.get("/static/app.js")
     assert res_js.status_code == 200
     assert "puzzle_bi_sid" in res_js.text
+
+
+def test_multiselect_and_heatmap_and_period_switch(client):
+    sid = "test_features_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд по продажам план-факт по регионам за последний год"
+    })
+    assert res.status_code == 200
+
+    # 1. Multi-select filter by 2 regions
+    res_flt = client.post(f"/api/session/{sid}/controls", json={
+        "filters": {"region": ["Центральный", "Уральский"]}
+    })
+    assert res_flt.status_code == 200
+    assert set(res_flt.json()["state"]["controls"]["filters"]["region"]) == {"Центральный", "Уральский"}
+
+    # 2. Switch structure of sales to all periods
+    res_p = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Структура продаж давай разберем не за последний а за весь период"
+    })
+    assert res_p.status_code == 200
+    c2 = next(c for c in res_p.json()["state"]["charts"] if c["slot"] == 2)
+    assert c2.get("last_period") is False or "весь период" in c2["title"].lower()
+
+    # 3. Switch slot 4 to heatmap
+    res_hm = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Покажи матрицу выполнения плана по регионам"
+    })
+    assert res_hm.status_code == 200
+    c4 = next(c for c in res_hm.json()["state"]["charts"] if c["slot"] == 4)
+    assert c4["type"] == "heatmap"
+    assert "heatmap_x" in c4 and len(c4["heatmap_x"]) > 0
+    assert "heatmap_z" in c4 and len(c4["heatmap_z"]) > 0
+
+    # 4. Audit endpoint check
+    res_audit = client.get("/api/meta/audit")
+    assert res_audit.status_code == 200
+    assert isinstance(res_audit.json(), list)

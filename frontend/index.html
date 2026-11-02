@@ -16,8 +16,9 @@
     <div class="header-left">
       <div class="brand">
         <div class="brand-logo" title="Puzzle RPA BI Agent">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 1.5a2 2 0 0 1 2 2v2.4a2 2 0 0 1-4 0V3.5a2 2 0 0 1 2-2zm0 14.6a2 2 0 0 1 2 2v2.4a2 2 0 0 1-4 0v-2.4a2 2 0 0 1 2-2zM22.5 12a2 2 0 0 1-2 2h-2.4a2 2 0 0 1 0-4h2.4a2 2 0 0 1 2 2zM5.9 12a2 2 0 0 1-2 2H1.5a2 2 0 0 1 0-4h2.4a2 2 0 0 1 2 2zm13.5-7.4a2 2 0 0 1 0 2.8l-1.7 1.7a2 2 0 0 1-2.8-2.8l1.7-1.7a2 2 0 0 1 2.8 0zm-10.8 10.8a2 2 0 0 1 0 2.8l-1.7 1.7a2 2 0 0 1-2.8-2.8l1.7-1.7a2 2 0 0 1 2.8 0zm10.8 2.8a2 2 0 0 1-2.8 0l-1.7-1.7a2 2 0 0 1 2.8-2.8l1.7 1.7a2 2 0 0 1 0 2.8zm-10.8-10.8a2 2 0 0 1-2.8 0l-1.7-1.7a2 2 0 0 1 2.8-2.8l1.7 1.7a2 2 0 0 1 0 2.8z"/>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.5C12.6 6 13.8 8.4 17.2 9.2C19.8 9.8 21.5 11 21.5 12C21.5 13 19.8 14.2 17.2 14.8C13.8 15.6 12.6 18 12 21.5C11.4 18 10.2 15.6 6.8 14.8C4.2 14.2 2.5 13 2.5 12C2.5 11 4.2 9.8 6.8 9.2C10.2 8.4 11.4 6 12 2.5Z" fill="#FFFFFF"/>
+            <circle cx="12" cy="12" r="3.2" fill="#93C5FD"/>
           </svg>
         </div>
         <div class="brand-info">
@@ -26,10 +27,6 @@
         </div>
       </div>
       <div class="header-badges">
-        <span class="status-badge badge-secure" title="Языковая модель оперирует исключительно метаданными схемы. Нулевая утечка коммерческих данных.">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Zero Data Leakage
-        </span>
         <span class="status-badge badge-engine" id="model-badge">
           Gemini 3.1 Flash-Lite
         </span>
@@ -37,6 +34,11 @@
     </div>
 
     <div class="header-right">
+      <button class="btn btn-secondary" id="btn-open-tech" title="Техническая архитектура и параметры">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Архитектура
+      </button>
+
       <button class="btn btn-secondary" id="btn-open-dashboards" title="Каталог сохранённых дашбордов">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         Мои дашборды
@@ -177,20 +179,68 @@
 
           <!-- 2. Controls & Interactive Filters Bar -->
           <div class="controls-card">
-            <!-- Filter Dropdowns Row -->
+            <!-- Filter Searchable Multi-Select Row -->
             <div class="filters-row" id="filters-row">
-              <div class="filter-group">
+              <div class="multiselect-container" id="filter-container-region">
                 <label>Регион:</label>
-                <select id="filter-region"></select>
+                <div class="ms-box" id="ms-region" data-dim="region">
+                  <div class="ms-btn" tabindex="0">
+                    <span class="ms-selected-text">Все регионы</span>
+                    <span class="ms-arrow">▾</span>
+                  </div>
+                  <div class="ms-menu">
+                    <div class="ms-search-wrap">
+                      <input type="text" class="ms-search-input" placeholder="Поиск региона...">
+                    </div>
+                    <div class="ms-quick-actions">
+                      <span class="ms-action-link ms-select-all">Выбрать все</span>
+                      <span class="ms-action-link ms-clear-all">Сбросить</span>
+                    </div>
+                    <div class="ms-items-list" id="ms-list-region"></div>
+                  </div>
+                </div>
               </div>
-              <div class="filter-group">
+
+              <div class="multiselect-container" id="filter-container-outlet">
                 <label>Торговая точка:</label>
-                <select id="filter-outlet"></select>
+                <div class="ms-box" id="ms-outlet" data-dim="outlet">
+                  <div class="ms-btn" tabindex="0">
+                    <span class="ms-selected-text">Все торговые точки</span>
+                    <span class="ms-arrow">▾</span>
+                  </div>
+                  <div class="ms-menu">
+                    <div class="ms-search-wrap">
+                      <input type="text" class="ms-search-input" placeholder="Поиск точки...">
+                    </div>
+                    <div class="ms-quick-actions">
+                      <span class="ms-action-link ms-select-all">Выбрать все</span>
+                      <span class="ms-action-link ms-clear-all">Сбросить</span>
+                    </div>
+                    <div class="ms-items-list" id="ms-list-outlet"></div>
+                  </div>
+                </div>
               </div>
-              <div class="filter-group">
+
+              <div class="multiselect-container" id="filter-container-product">
                 <label>Продукт:</label>
-                <select id="filter-product"></select>
+                <div class="ms-box" id="ms-product" data-dim="product">
+                  <div class="ms-btn" tabindex="0">
+                    <span class="ms-selected-text">Все продукты</span>
+                    <span class="ms-arrow">▾</span>
+                  </div>
+                  <div class="ms-menu">
+                    <div class="ms-search-wrap">
+                      <input type="text" class="ms-search-input" placeholder="Поиск продукта...">
+                    </div>
+                    <div class="ms-quick-actions">
+                      <span class="ms-action-link ms-select-all">Выбрать все</span>
+                      <span class="ms-action-link ms-clear-all">Сбросить</span>
+                    </div>
+                    <div class="ms-items-list" id="ms-list-product"></div>
+                  </div>
+                </div>
               </div>
+
               <button class="btn btn-sm btn-outline" id="btn-clear-filters" title="Сбросить все выбранные фильтры">
                 Сбросить фильтры
               </button>
@@ -232,6 +282,7 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-1-title">План-факт по периодам</span>
                 <div class="chart-tools">
+                  <button class="chart-tool-btn" data-snapshot="1" title="Скачать график как PNG">📷</button>
                   <button class="chart-tool-btn" data-expand="1" title="Развернуть на всю ширину">⤢</button>
                   <button class="chart-tool-btn" data-remove="1" title="Скрыть график">×</button>
                 </div>
@@ -243,6 +294,7 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-2-title">Структура продаж</span>
                 <div class="chart-tools">
+                  <button class="chart-tool-btn" data-snapshot="2" title="Скачать график как PNG">📷</button>
                   <button class="chart-tool-btn" data-expand="2" title="Развернуть на всю ширину">⤢</button>
                   <button class="chart-tool-btn" data-remove="2" title="Скрыть график">×</button>
                 </div>
@@ -254,6 +306,7 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-3-title">ТОП регионов / точек</span>
                 <div class="chart-tools">
+                  <button class="chart-tool-btn" data-snapshot="3" title="Скачать график как PNG">📷</button>
                   <button class="chart-tool-btn" data-expand="3" title="Развернуть на всю ширину">⤢</button>
                   <button class="chart-tool-btn" data-remove="3" title="Скрыть график">×</button>
                 </div>
@@ -265,6 +318,8 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-4-title">Динамика выполнения плана</span>
                 <div class="chart-tools">
+                  <button class="chart-tool-btn" data-toggle-heatmap="4" title="Переключить вид: Линейный тренд / Тепловая матрица">▦</button>
+                  <button class="chart-tool-btn" data-snapshot="4" title="Скачать график как PNG">📷</button>
                   <button class="chart-tool-btn" data-expand="4" title="Развернуть на всю ширину">⤢</button>
                   <button class="chart-tool-btn" data-remove="4" title="Скрыть график">×</button>
                 </div>
@@ -294,6 +349,57 @@
       </div>
     </section>
   </main>
+
+  <!-- Modal: Technical Architecture & Security -->
+  <div class="modal" id="modal-tech">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3>Техническая архитектура и параметры системы</h3>
+        <button class="modal-close" id="btn-close-tech">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="tech-grid">
+          <div class="tech-card">
+            <div class="tech-card-header">
+              <span class="tech-icon">🛡️</span>
+              <h4>Парадигма Zero Data Leakage</h4>
+            </div>
+            <ul class="tech-bullets">
+              <li><strong>Изоляция данных:</strong> нейросеть получает только компактную схему метаданных (&lt;1500 токенов). Ни одна коммерческая строка не отправляется в API.</li>
+              <li><strong>Read-Only драйвер:</strong> DuckDB подключен в строго неизменяемом режиме (<code>read_only=True</code>).</li>
+              <li><strong>AST-валидатор sqlglot:</strong> блокирует деструктивные команды (DROP, DELETE, UPDATE, ALTER), скрытые каталоги и декартовы произведения.</li>
+              <li><strong>Watchdog тайм-аутов:</strong> автоматическое прерывание зависших операций (&gt;5с база, &gt;3с вычисления).</li>
+            </ul>
+          </div>
+
+          <div class="tech-card">
+            <div class="tech-card-header">
+              <span class="tech-icon">⚡</span>
+              <h4>Аналитическое ядро (Вариант С)</h4>
+            </div>
+            <ul class="tech-bullets">
+              <li><strong>One Big Table (OBT):</strong> бесконфликтное сведение факта, плана и скидок с защитой от Fan-Out раздувания.</li>
+              <li><strong>Вычислительный DAG (Polars):</strong> расчет формул в оперативной памяти (отклонения, % выполнения, динамика MoM/YoY, доли, ТОП-N).</li>
+              <li><strong>Каскадный пересчет:</strong> изменение родительской колонки мгновенно обновляет все зависимые расчеты.</li>
+              <li><strong>Мгновенные фильтры:</strong> смена разрезов и мультивыбор применяются локально за &lt;15 мс в обход LLM.</li>
+            </ul>
+          </div>
+
+          <div class="tech-card">
+            <div class="tech-card-header">
+              <span class="tech-icon">💾</span>
+              <h4>Персистентность и автономность</h4>
+            </div>
+            <ul class="tech-bullets">
+              <li><strong>Полный слепок состояния:</strong> SQLite (метаданные дашборда) + сжатые Parquet-файлы (бинарные данные витрины).</li>
+              <li><strong>История правок (Undo / Redo):</strong> бесконечный стек отмены и повтора любых действий.</li>
+              <li><strong>Автономный экспорт:</strong> интерактивный HTML с поддержкой Plotly (работает офлайн), Excel с нативными графиками и CSV UTF-8.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Saved Dashboards Catalog -->
   <div class="modal" id="modal-dashboards">

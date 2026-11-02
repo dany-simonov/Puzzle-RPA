@@ -90,6 +90,7 @@ SYSTEM_PROMPT = """Ты — аналитический ИИ-компилятор
    - sort_dir: "asc" | "desc"
    - metrics: список отображаемых метрик (например ["exec_pct"])
    - title (опционально), chart_type (опционально)
+   - last_period (опционально для 2-го графика структуры: false = за весь период суммарно, true = только за последний период)
 
 9. REMOVE_KPI_CARD: скрыть или удалить KPI-карточку (плашку):
    - id или label: название плашки (например "динамика", "план", "факт", "отклонение")
@@ -181,22 +182,87 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
             reply=f"Подготавливаю файл для скачивания в формате {fmt.upper()}...",
         )
 
-    # Remove KPI card
-    m_kpi = re.search(r"^(убери|удали|скрой)\s+(плашку|карточку|кпи|kpi)\s+(.+)$", t)
-    if m_kpi:
-        target = m_kpi.group(3).strip()
+    # Heatmap toggle for 4th chart
+    if "теплова" in t or "матриц" in t or "хитмап" in t or "heatmap" in t:
         return m.Plan(
-            commands=[m.RemoveKpiCard(cmd="REMOVE_KPI_CARD", label=target)],
-            reply=f"Убрал плашку «{target}» с дашборда.",
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=4,
+                    chart_type="heatmap",
+                    title="Тепловая карта выполнения плана (Регионы × Месяцы)",
+                )
+            ],
+            reply="Перестроил 4-й график в режим тепловой матрицы (Heatmap) по регионам и месяцам.",
         )
 
-    # Remove chart
-    m_chart = re.search(r"^(убери|удали|скрой)\s+(?:(\d)-?[йи]?\s+график|график\s+(\d)|(\d)\s+график)", t)
-    if m_chart:
-        slot = int(m_chart.group(1) or m_chart.group(2) or m_chart.group(3))
+    if ("линейн" in t or "линию" in t or "тренд" in t) and ("4" in t or "четверт" in t or "график" in t or "динамик" in t):
         return m.Plan(
-            commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=slot)],
-            reply=f"Убрал график {slot} с дашборда.",
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=4,
+                    chart_type="line",
+                    title="Динамика выполнения плана",
+                )
+            ],
+            reply="Перестроил 4-й график в режим линейного тренда с отсечкой 100%.",
         )
+
+    # Switch structure chart 2 period: all time vs last period
+    if "структур" in t and ("весь период" in t or "все врем" in t or "не за последн" in t or "за все" in t or "за весь" in t):
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=2,
+                    title="Структура продаж за весь период",
+                    last_period=False,
+                )
+            ],
+            reply="Перестроил 2-й график (структура продаж): теперь доли рассчитываются суммарно за весь доступный период, а не только за последний месяц.",
+        )
+
+    if "структур" in t and ("последн" in t or "актуальн" in t) and ("не за" not in t):
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=2,
+                    title="Структура продаж за последний период",
+                    last_period=True,
+                )
+            ],
+            reply="Перестроил 2-й график (структура продаж): теперь отображаются доли только за последний актуальный период.",
+        )
+
+    # Remove KPI card
+    m_kpi = re.search(r"^(?:убери|удали|скрой)\s+(?:плашку|карточку|кпи|kpi|показатель)\s+(.+)$", t)
+    if m_kpi:
+        raw_target = m_kpi.group(1).strip()
+        clean_target = re.sub(r"[+-]?\d+(?:[\.,]\d+)?\s*%?", "", raw_target).strip("«»\"' ").strip()
+        return m.Plan(
+            commands=[m.RemoveKpiCard(cmd="REMOVE_KPI_CARD", label=clean_target or raw_target)],
+            reply=f"Убрал плашку «{clean_target or raw_target}» с дашборда.",
+        )
+
+    # Remove chart by slot number or name
+    m_chart = re.search(r"^(?:убери|удали|скрой|закрой)\s+(?:(\d)-?[йи]?\s+график|график\s*(\d)|(\d)\s+график)", t)
+    if m_chart:
+        digits = [g for g in m_chart.groups() if g and g.isdigit()]
+        if digits:
+            slot = int(digits[0])
+            return m.Plan(
+                commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=slot)],
+                reply=f"Убрал график {slot} с дашборда.",
+            )
+
+    slot_words = {"первый": 1, "второй": 2, "третий": 3, "четвертый": 4, "четвёртый": 4}
+    for word, sl in slot_words.items():
+        if word in t and ("график" in t or "чарт" in t) and any(w in t for w in ("убери", "удали", "скрой", "закрой")):
+            return m.Plan(
+                commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=sl)],
+                reply=f"Убрал график {sl} с дашборда.",
+            )
 
     return None

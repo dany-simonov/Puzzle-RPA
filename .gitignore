@@ -23,4 +23,7 @@ Sk students data.zip
 .idea/
 .vscode/
 *.log
+*.png
+*.jpg
+*.jpeg
 .DS_Store

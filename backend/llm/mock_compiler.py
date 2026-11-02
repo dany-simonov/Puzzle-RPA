@@ -68,6 +68,58 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             summary_template="За период предоставлено скидок на {{kpi_discount}}. Больше всего скидок — {{top_discount_name}} ({{top_discount_value}}).",
         )
 
+    # 2.4 Тепловая матрица / Heatmap для 4-го графика
+    if "теплова" in t or "матриц" in t or "хитмап" in t or "heatmap" in t:
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=4,
+                    chart_type="heatmap",
+                    title="Тепловая карта выполнения плана (Регионы × Месяцы)",
+                )
+            ],
+            reply="Перестроил 4-й график в режим тепловой матрицы (Heatmap) по регионам и месяцам.",
+        )
+    if ("линейн" in t or "линию" in t or "тренд" in t) and ("4" in t or "четверт" in t or "график" in t or "динамик" in t):
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=4,
+                    chart_type="line",
+                    title="Динамика выполнения плана",
+                )
+            ],
+            reply="Перестроил 4-й график в режим линейного тренда с отсечкой 100%.",
+        )
+
+    # 2.5 Переключение периода для структуры продаж (Donut)
+    if "структур" in t and ("весь период" in t or "все врем" in t or "не за последн" in t or "за все" in t or "за весь" in t):
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=2,
+                    title="Структура продаж за весь период",
+                    last_period=False,
+                )
+            ],
+            reply="Перестроил 2-й график (структура продаж): теперь доли рассчитываются суммарно за весь доступный период, а не только за последний месяц.",
+        )
+    if "структур" in t and ("последн" in t or "актуальн" in t) and ("не за" not in t):
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=2,
+                    title="Структура продаж за последний период",
+                    last_period=True,
+                )
+            ],
+            reply="Перестроил 2-й график (структура продаж): теперь отображаются доли только за последний актуальный период.",
+        )
+
     # 3. Перестройка графиков (проверяем ДО добавления колонок)
     if "перестрой" in t or "график" in t and ("сортируй" in t or "покажи" in t or "измени" in t):
         if "третий" in t or "3" in t or "топ" in t or "гистограмм" in t:
@@ -198,16 +250,45 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             reply=f"Переименовал дашборд в «{new_name}».",
         )
 
-    # 11. Удаление
+    # 11. Удаление дашборда
     m_del = re.search(r"удали( дашборд)?\s*[«\"']?([^«\"']+)?[»\"']?$", t)
-    if m_del and m_del.group(2) and "таблиц" not in t and "баз" not in t:
+    if m_del and m_del.group(2) and "таблиц" not in t and "баз" not in t and "график" not in t and "плашк" not in t:
         name = m_del.group(2).strip()
         return m.Plan(
             commands=[m.DeleteDashboard(cmd="DELETE_DASHBOARD", name=name)],
             reply=f"Удаляю дашборд «{name}»...",
         )
 
-    # 12. Поиск дашборда
+    # 12. Удаление плашки / KPI
+    m_kpi = re.search(r"^(?:убери|удали|скрой)\s+(?:плашку|карточку|кпи|kpi|показатель)\s+(.+)$", t)
+    if m_kpi:
+        raw_target = m_kpi.group(1).strip()
+        clean_target = re.sub(r"[+-]?\d+(?:[\.,]\d+)?\s*%?", "", raw_target).strip("«»\"' ").strip()
+        return m.Plan(
+            commands=[m.RemoveKpiCard(cmd="REMOVE_KPI_CARD", label=clean_target or raw_target)],
+            reply=f"Убрал плашку «{clean_target or raw_target}» с дашборда.",
+        )
+
+    # 13. Удаление графика
+    m_chart = re.search(r"^(?:убери|удали|скрой|закрой)\s+(?:(\d)-?[йи]?\s+график|график\s*(\d)|(\d)\s+график)", t)
+    if m_chart:
+        digits = [g for g in m_chart.groups() if g and g.isdigit()]
+        if digits:
+            slot = int(digits[0])
+            return m.Plan(
+                commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=slot)],
+                reply=f"Убрал график {slot} с дашборда.",
+            )
+
+    slot_words = {"первый": 1, "второй": 2, "третий": 3, "четвертый": 4, "четвёртый": 4}
+    for word, sl in slot_words.items():
+        if word in t and ("график" in t or "чарт" in t) and any(w in t for w in ("убери", "удали", "скрой", "закрой")):
+            return m.Plan(
+                commands=[m.RemoveChart(cmd="REMOVE_CHART", slot=sl)],
+                reply=f"Убрал график {sl} с дашборда.",
+            )
+
+    # 14. Поиск дашборда
     m_find = re.search(r"найди( дашборд)?\s*(про|по)?\s*[«\"']?([^«\"']+)?[»\"']?$", t)
     if m_find and m_find.group(3):
         q = m_find.group(3).strip()

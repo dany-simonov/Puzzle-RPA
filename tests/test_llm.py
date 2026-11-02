@@ -26,6 +26,20 @@ def test_fast_path():
     assert p is not None and isinstance(p.commands[0], m.Export)
     assert p.commands[0].format == "html"
 
+    # Remove KPI card with trailing numbers
+    p = fast_path("убери плашку Динамика к прошлому периоду 18.7%", s)
+    assert p is not None and isinstance(p.commands[0], m.RemoveKpiCard)
+    assert "динамика к прошлому периоду" in p.commands[0].label.lower()
+
+    # Remove chart by slot
+    p = fast_path("убери 1 график", s)
+    assert p is not None and isinstance(p.commands[0], m.RemoveChart)
+    assert p.commands[0].slot == 1
+
+    p = fast_path("удали второй график", s)
+    assert p is not None and isinstance(p.commands[0], m.RemoveChart)
+    assert p.commands[0].slot == 2
+
 
 def test_mock_compiler_scenarios():
     s = State()

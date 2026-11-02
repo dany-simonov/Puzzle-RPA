@@ -72,6 +72,12 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         target_df = df_filtered
         group_col = dim
 
+        # If chart is scoped to the latest period only (e.g. structure donut by default)
+        if c.get("last_period") and "period" in target_df.columns:
+            max_period = target_df["period"].max()
+            if max_period is not None:
+                target_df = target_df.filter(pl.col("period") == max_period)
+
         # Adjust time dimension according to granularity switcher
         if dim == "period":
             if granularity == "quarter":
@@ -88,6 +94,52 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
                 target_df = target_df.with_columns(
                     pl.col("period").dt.year().cast(pl.Utf8).alias(group_col)
                 )
+
+        # Heatmap (e.g. Region x Period matrix)
+        if ctype == "heatmap":
+            try:
+                heat_slice = slice_dim if slice_dim in target_df.columns else ([d for d in ws.dims if d != "period"] or ["region"])[0]
+                time_col = "period" if "period" in target_df.columns else ([d for d in ws.dims if d != heat_slice] or ["period"])[0]
+                if time_col not in target_df.columns or heat_slice not in target_df.columns:
+                    raise ValueError("Heatmap requires at least two dimensions in table")
+                heat_dims = [heat_slice, time_col]
+                h_sums = [pl.col(m).sum().alias(m) for m in ws.measures if m in target_df.columns]
+                h_df = target_df.group_by(heat_dims, maintain_order=True).agg(h_sums)
+                for calc_col in ws.calc:
+                    h_df = formulas.compute_column(h_df, heat_dims, calc_col.name, calc_col.formula, ws.step_months)
+
+                target_metric = metrics[0] if metrics and metrics[0] in h_df.columns else ("exec_pct" if "exec_pct" in h_df.columns else "fact_amount")
+                x_periods = sorted(h_df[time_col].unique().to_list())
+                x_labels = [d.isoformat() if isinstance(d, date) else str(d) for d in x_periods]
+                y_slices = sorted(h_df[heat_slice].unique().to_list())
+
+                lookup = {}
+                for row in h_df.iter_rows(named=True):
+                    p_val = row[time_col].isoformat() if isinstance(row[time_col], date) else str(row[time_col])
+                    s_val = str(row[heat_slice])
+                    lookup[(s_val, p_val)] = round(float(row[target_metric]), 1) if row.get(target_metric) is not None else None
+
+                z_matrix = []
+                for s_val in y_slices:
+                    row_vals = [lookup.get((str(s_val), p_val)) for p_val in x_labels]
+                    z_matrix.append(row_vals)
+
+                chart_payloads.append({
+                    "slot": slot,
+                    "type": "heatmap",
+                    "title": title or f"Тепловая матрица ({DIMS[heat_slice].label} × Периоды)",
+                    "dim": heat_slice,
+                    "heatmap_x": x_labels,
+                    "heatmap_y": [str(y) for y in y_slices],
+                    "heatmap_z": z_matrix,
+                    "metric_label": ws.label(target_metric),
+                    "metric": target_metric,
+                    "labels": x_labels,
+                    "series": {},
+                })
+                continue
+            except Exception:
+                ctype = "bar"
 
         # Aggregate for this chart
         try:
@@ -106,6 +158,25 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
             if top_n:
                 chart_df = chart_df.head(top_n)
 
+            # Group small slices into "Прочие" for Donut charts (< 2.5%)
+            thresh = c.get("other_threshold", 0)
+            if ctype == "donut" and thresh > 0 and metrics and metrics[0] in chart_df.columns and chart_df.height > 2:
+                m_main = metrics[0]
+                tot = chart_df[m_main].sum()
+                if tot and tot > 0:
+                    main_df = chart_df.filter((pl.col(m_main) / tot * 100) >= thresh)
+                    other_df = chart_df.filter((pl.col(m_main) / tot * 100) < thresh)
+                    if other_df.height > 0:
+                        other_dict = {group_col: ["Прочие"]}
+                        for col in chart_df.columns:
+                            if col == group_col:
+                                continue
+                            if col in ws.measures or (col in chart_df.columns and chart_df[col].dtype.is_numeric()):
+                                other_dict[col] = [other_df[col].sum()]
+                            else:
+                                other_dict[col] = [None]
+                        chart_df = pl.concat([main_df, pl.DataFrame(other_dict).select(chart_df.columns)])
+
             # Convert to series dict
             labels = [v.isoformat() if isinstance(v, date) else str(v) for v in chart_df[group_col].to_list()]
             series_data = {}
@@ -115,6 +186,11 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
 
             # Adjust title for granularity if relevant
             chart_title = title
+            if c.get("last_period") is False and "последн" in chart_title.lower():
+                chart_title = chart_title.replace("за последний период", "за весь период").replace("за последний актуальный период", "за весь период")
+            elif c.get("last_period") is True and "весь период" in chart_title.lower():
+                chart_title = chart_title.replace("за весь период", "за последний период")
+
             if dim == "period":
                 if granularity == "quarter":
                     chart_title = chart_title.replace("по периодам", "по кварталам").replace("по месяцам", "по кварталам")

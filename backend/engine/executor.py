@@ -1,5 +1,6 @@
 import copy
 import difflib
+import re
 from datetime import date
 
 import polars as pl
@@ -140,7 +141,6 @@ class Executor:
         try:
             scan_strings([c.model_dump(exclude_none=True) for c in plan.commands if not isinstance(c, m.AddCalcColumn)])
             for cmd in plan.commands:
-                audit("command", session.id, command=cmd.cmd, level="ok")
                 if self._dispatch(session, cmd, plan, events, user_text):
                     break
         except Clarify as c:
@@ -222,10 +222,20 @@ class Executor:
             new_kpis = []
             removed_label = cmd.label or "плашка"
             target = (cmd.id or cmd.label or "").strip().lower()
+            target_tokens = set(w for w in re.findall(r"[a-zа-яё0-9]+", target) if len(w) >= 3 and not w.isdigit())
             for k in s.kpis:
                 k_id = str(k.get("id", "")).lower()
                 k_lbl = str(k.get("label", "")).lower()
-                if (cmd.id and cmd.id == k.get("id")) or (target and (target in k_id or target in k_lbl or any(w in k_lbl for w in target.split()))):
+                k_tokens = set(w for w in re.findall(r"[a-zа-яё0-9]+", k_lbl) if len(w) >= 3)
+                matches = False
+                if cmd.id and cmd.id == k.get("id"):
+                    matches = True
+                elif target and (target in k_lbl or k_lbl in target or target in k_id):
+                    matches = True
+                elif target_tokens and (target_tokens & k_tokens):
+                    matches = True
+
+                if matches:
                     removed_label = k.get("label", removed_label)
                     continue
                 new_kpis.append(k)
@@ -355,6 +365,8 @@ class Executor:
             chart["sort_dir"] = cmd.sort_dir
         if cmd.top_n:
             chart["top_n"] = cmd.top_n
+        if cmd.last_period is not None:
+            chart["last_period"] = cmd.last_period
         if chart["type"] == "heatmap" and not chart.get("series"):
             chart["series"] = "$slice"
         charts = [chart if c["slot"] == cmd.slot else c for c in charts]

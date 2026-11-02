@@ -42,6 +42,8 @@ def test_export_xlsx():
     xlsx_bytes = export_xlsx(state)
     assert len(xlsx_bytes) > 2000  # valid binary ZIP/xlsx header
     assert xlsx_bytes[:4] == b"PK\x03\x04"
+    # Ensure drawing/chart parts are present in the XLSX package
+    assert b"drawings/drawing" in xlsx_bytes or b"charts/chart" in xlsx_bytes
 
 
 def test_export_html():
@@ -51,3 +53,4 @@ def test_export_html():
     assert "Тестовый дашборд" in html_text
     assert "Центральный" in html_text
     assert "Plotly" in html_text
+    assert "renderChart" in html_text

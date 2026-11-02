@@ -48,9 +48,14 @@ class LLMCompiler:
         if fast is not None:
             return fast, "fast_path"
 
+        # 2. Check if mock mode is forced or API key missing
+        if config.LLM_MOCK or not config.GEMINI_API_KEY:
+            mock_plan = compile_mock(user_text, state)
+            return mock_plan, "mock"
+
         state_desc = build_state_descriptor(state)
 
-        # 2. Disk Cache check
+        # 3. Disk Cache check
         for model in self.models_chain:
             cached = cache.get(user_text, state_desc, model)
             if cached:
@@ -58,11 +63,6 @@ class LLMCompiler:
                     return m.Plan.model_validate(cached), f"cache:{model}"
                 except Exception:
                     pass
-
-        # 3. Check if mock mode is forced or API key missing
-        if config.LLM_MOCK or not config.GEMINI_API_KEY:
-            mock_plan = compile_mock(user_text, state)
-            return mock_plan, "mock"
 
         # 4. Fallback chain through available models
         user_prompt = (

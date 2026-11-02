@@ -15,6 +15,7 @@
 
   let currentState = null;
   let isSending = false;
+  let activeFilters = { region: [], outlet: [], product: [] };
 
   // DOM Elements
   const chatMessages = document.getElementById('chat-messages');
@@ -36,14 +37,15 @@
   const narrativeBox = document.getElementById('narrative-box');
   const narrativeBody = document.getElementById('narrative-body');
 
-  const filterRegion = document.getElementById('filter-region');
-  const filterOutlet = document.getElementById('filter-outlet');
-  const filterProduct = document.getElementById('filter-product');
   const btnClearFilters = document.getElementById('btn-clear-filters');
   const sliceSwitchers = document.getElementById('slice-switchers');
   const granularitySwitchers = document.getElementById('granularity-switchers');
 
   // Modals & Export
+  const btnOpenTech = document.getElementById('btn-open-tech');
+  const modalTech = document.getElementById('modal-tech');
+  const btnCloseTech = document.getElementById('btn-close-tech');
+
   const btnOpenDashboards = document.getElementById('btn-open-dashboards');
   const modalDashboards = document.getElementById('modal-dashboards');
   const btnCloseDashboards = document.getElementById('btn-close-dashboards');
@@ -139,12 +141,38 @@
     btnOpenAudit.addEventListener('click', openAuditModal);
     btnCloseAudit.addEventListener('click', () => modalAudit.classList.remove('show'));
 
-    // Filter Changes (Reactive & Instant <15ms)
-    filterRegion.addEventListener('change', onFilterChange);
-    filterOutlet.addEventListener('change', onFilterChange);
-    filterProduct.addEventListener('change', onFilterChange);
+    if (btnOpenTech && modalTech) {
+      btnOpenTech.addEventListener('click', () => modalTech.classList.add('show'));
+      btnCloseTech.addEventListener('click', () => modalTech.classList.remove('show'));
+    }
 
+    // Close modals when clicking backdrop
+    [modalDashboards, modalAudit, modalTech].forEach((m) => {
+      if (m) {
+        m.addEventListener('click', (e) => {
+          if (e.target === m) m.classList.remove('show');
+        });
+      }
+    });
+
+    // Close multi-select menus when clicking outside
+    document.addEventListener('click', (e) => {
+      const clickedBox = e.target.closest('.ms-box');
+      document.querySelectorAll('.ms-box').forEach((box) => {
+        if (box !== clickedBox) box.classList.remove('open');
+      });
+      if (clickedBox && e.target.closest('.ms-btn')) {
+        clickedBox.classList.toggle('open');
+        const searchInput = clickedBox.querySelector('.ms-search-input');
+        if (clickedBox.classList.contains('open') && searchInput) {
+          setTimeout(() => searchInput.focus(), 60);
+        }
+      }
+    });
+
+    // Clear all filters
     btnClearFilters.addEventListener('click', async () => {
+      activeFilters = { region: [], outlet: [], product: [] };
       await updateControls({ clear_filters: ['*'] });
     });
 
@@ -168,15 +196,56 @@
       });
     });
 
+    // Chart Snapshot as PNG Button (1-click export)
+    document.querySelectorAll('[data-snapshot]').forEach((btn) => {
+      btn.onclick = async () => {
+        const slot = btn.getAttribute('data-snapshot');
+        const targetDiv = document.getElementById(`chart-slot-${slot}`);
+        const titleEl = document.getElementById(`chart-slot-${slot}-title`);
+        const filename = (titleEl ? titleEl.innerText : `chart_${slot}`).toLowerCase().replace(/[^a-zа-я0-9]/gi, '_');
+        if (targetDiv && window.Plotly && targetDiv.data) {
+          try {
+            await Plotly.downloadImage(targetDiv, {
+              format: 'png',
+              width: 1200,
+              height: 700,
+              filename: filename || `chart_${slot}`,
+            });
+          } catch (e) {
+            console.error('Snapshot error:', e);
+          }
+        }
+      };
+    });
+
+    // Chart 4 Heatmap toggle button
+    const btnToggleHeatmap = document.querySelector('[data-toggle-heatmap="4"]');
+    if (btnToggleHeatmap) {
+      btnToggleHeatmap.onclick = () => {
+        const chart4 = (currentState?.charts || []).find((c) => c.slot === 4);
+        if (chart4 && chart4.type === 'heatmap') {
+          sendMessage('Покажи график динамики выполнения плана как линейный тренд');
+        } else {
+          sendMessage('Покажи матрицу выполнения плана по регионам');
+        }
+      };
+    }
+
     // Chart Tools: Expand / Collapse and Remove
     document.querySelectorAll('[data-expand]').forEach((btn) => {
       btn.onclick = () => {
         const slot = btn.getAttribute('data-expand');
         const card = document.getElementById(`chart-slot-${slot}-card`);
         if (card) {
-          card.classList.toggle('full-width');
-          btn.innerText = card.classList.contains('full-width') ? '⤡' : '⤢';
-          btn.title = card.classList.contains('full-width') ? 'Свернуть' : 'Развернуть на всю ширину';
+          const isFull = card.classList.toggle('full-width');
+          btn.innerText = isFull ? '⤡' : '⤢';
+          btn.title = isFull ? 'Свернуть' : 'Развернуть на всю ширину';
+          if (isFull) {
+            card.dataset.prevWidth = card.style.width;
+            card.style.width = '100%';
+          } else {
+            card.style.width = card.dataset.prevWidth || '';
+          }
           const targetDiv = document.getElementById(`chart-slot-${slot}`);
           if (targetDiv && window.Plotly && targetDiv.data) {
             setTimeout(() => Plotly.Plots.resize(targetDiv), 80);
@@ -192,15 +261,19 @@
       };
     });
 
-    // ResizeObserver on .chart-wrapper for smooth live dragging
+    // ResizeObserver on .chart-wrapper for smooth live dragging in 2D (horizontal & vertical)
     if (window.ResizeObserver) {
+      let rAF = null;
       const resizeObserver = new ResizeObserver((entries) => {
-        for (let entry of entries) {
-          const chartDiv = entry.target.querySelector('.chart-plotly');
-          if (chartDiv && window.Plotly && chartDiv.data) {
-            Plotly.Plots.resize(chartDiv);
+        if (rAF) cancelAnimationFrame(rAF);
+        rAF = requestAnimationFrame(() => {
+          for (let entry of entries) {
+            const chartDiv = entry.target.querySelector('.chart-plotly');
+            if (chartDiv && window.Plotly && chartDiv.data) {
+              try { Plotly.Plots.resize(chartDiv); } catch (e) {}
+            }
           }
-        }
+        });
       });
       document.querySelectorAll('.chart-wrapper').forEach((el) => resizeObserver.observe(el));
     }
@@ -380,7 +453,7 @@
 
     // Update Undo / Redo buttons
     btnUndo.disabled = !state.history || state.history.length <= 1;
-    btnRedo.disabled = false; // Enabled if possible
+    btnRedo.disabled = false;
 
     if (!state.has_dashboard) {
       canvasEmpty.style.display = 'flex';
@@ -397,6 +470,14 @@
     canvasDashTitle.innerText = state.title || 'Дашборд';
     canvasDashPeriod.innerText = state.period_label || 'Весь период';
 
+    // Sync activeFilters from server controls
+    const ctrlFilters = (state.controls && state.controls.filters) || {};
+    activeFilters = {
+      region: ctrlFilters.region ? [...ctrlFilters.region] : [],
+      outlet: ctrlFilters.outlet ? [...ctrlFilters.outlet] : [],
+      product: ctrlFilters.product ? [...ctrlFilters.product] : [],
+    };
+
     // 1. Render KPIs
     renderKPIs(state.kpis || []);
 
@@ -408,11 +489,11 @@
       narrativeBox.style.display = 'none';
     }
 
-    // 3. Render Controls & Dropdowns
-    renderFilters(state.filter_options || {}, state.controls.filters || {});
+    // 3. Render Searchable Multi-Select Filters & Switchers
+    renderFilters(state.filter_options || {}, activeFilters);
     renderSwitchers(state.controls || {});
 
-    // 4. Render 4 Plotly Charts
+    // 4. Render 4 Plotly Charts (with sync zoom & heatmap)
     renderCharts(state.charts || []);
 
     // 5. Render Table Preview
@@ -448,38 +529,96 @@
     });
   }
 
+  // ================= Searchable Multi-Select UI =================
   function renderFilters(options, selected) {
-    populateSelect(filterRegion, options.region || [], selected.region || [], "Все регионы");
-    populateSelect(filterOutlet, options.outlet || [], selected.outlet || [], "Все торговые точки");
-    populateSelect(filterProduct, options.product || [], selected.product || [], "Все продукты");
+    setupMultiSelect('region', options.region || [], selected.region || [], 'Все регионы');
+    setupMultiSelect('outlet', options.outlet || [], selected.outlet || [], 'Все торговые точки');
+    setupMultiSelect('product', options.product || [], selected.product || [], 'Все продукты');
   }
 
-  function populateSelect(selectEl, allValues, selectedValues, placeholder) {
-    const prev = selectedValues && selectedValues.length ? selectedValues[0] : "";
-    selectEl.innerHTML = `<option value="">${placeholder}</option>`;
-    allValues.forEach((val) => {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.innerText = val;
-      if (val === prev) {
-        opt.selected = true;
-      }
-      selectEl.appendChild(opt);
-    });
-  }
+  function setupMultiSelect(dim, allValues, selectedValues, defaultLabel) {
+    const box = document.getElementById('ms-' + dim);
+    if (!box) return;
 
-  function onFilterChange() {
-    const selectedRegion = filterRegion.value ? [filterRegion.value] : [];
-    const selectedOutlet = filterOutlet.value ? [filterOutlet.value] : [];
-    const selectedProduct = filterProduct.value ? [filterProduct.value] : [];
+    const labelEl = box.querySelector('.ms-selected-text');
+    const itemsContainer = document.getElementById('ms-list-' + dim);
+    const searchInput = box.querySelector('.ms-search-input');
+    const btnSelectAll = box.querySelector('.ms-select-all');
+    const btnClearAll = box.querySelector('.ms-clear-all');
 
-    updateControls({
-      filters: {
-        region: selectedRegion,
-        outlet: selectedOutlet,
-        product: selectedProduct,
-      },
+    // 1. Update Trigger Button Label
+    if (!selectedValues || selectedValues.length === 0) {
+      labelEl.innerText = defaultLabel;
+      labelEl.title = defaultLabel;
+    } else if (selectedValues.length === 1) {
+      labelEl.innerText = selectedValues[0];
+      labelEl.title = selectedValues[0];
+    } else {
+      labelEl.innerText = `${selectedValues[0]} (+${selectedValues.length - 1})`;
+      labelEl.title = selectedValues.join(', ');
+    }
+
+    // 2. Populate Checkbox Items
+    const selSet = new Set(selectedValues);
+    if (!allValues || allValues.length === 0) {
+      itemsContainer.innerHTML = '<div style="padding:10px 12px;font-size:12px;color:var(--text-muted);">Нет доступных значений</div>';
+    } else {
+      itemsContainer.innerHTML = allValues
+        .map((val) => {
+          const isChecked = selSet.has(val);
+          return `
+            <label class="ms-item" data-val="${escapeHtml(val)}">
+              <input type="checkbox" class="ms-checkbox" value="${escapeHtml(val)}" ${isChecked ? 'checked' : ''} />
+              <span>${escapeHtml(val)}</span>
+            </label>
+          `;
+        })
+        .join('');
+    }
+
+    // 3. Bind Checkbox Toggles
+    itemsContainer.querySelectorAll('.ms-checkbox').forEach((chk) => {
+      chk.onchange = (e) => {
+        e.stopPropagation();
+        const val = chk.value;
+        let cur = activeFilters[dim] ? [...activeFilters[dim]] : [];
+        if (chk.checked) {
+          if (!cur.includes(val)) cur.push(val);
+        } else {
+          cur = cur.filter((x) => x !== val);
+        }
+        activeFilters[dim] = cur;
+        updateControls({ filters: activeFilters });
+      };
     });
+
+    // 4. Live Search Input Filtering
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.oninput = () => {
+        const q = searchInput.value.trim().toLowerCase();
+        itemsContainer.querySelectorAll('.ms-item').forEach((item) => {
+          const val = (item.getAttribute('data-val') || '').toLowerCase();
+          item.style.display = val.includes(q) ? 'flex' : 'none';
+        });
+      };
+    }
+
+    // 5. Quick Actions: Select All / Clear All
+    if (btnSelectAll) {
+      btnSelectAll.onclick = (e) => {
+        e.stopPropagation();
+        activeFilters[dim] = [...allValues];
+        updateControls({ filters: activeFilters });
+      };
+    }
+    if (btnClearAll) {
+      btnClearAll.onclick = (e) => {
+        e.stopPropagation();
+        activeFilters[dim] = [];
+        updateControls({ filters: activeFilters });
+      };
+    }
   }
 
   function renderSwitchers(ctrl) {
@@ -497,7 +636,15 @@
 
   // ================= 4 Plotly Charts Rendering =================
   function renderCharts(charts) {
-    charts.forEach((c) => {
+    const activeSlots = new Set((charts || []).map((c) => c.slot));
+    [1, 2, 3, 4].forEach((slot) => {
+      const card = document.getElementById(`chart-slot-${slot}-card`);
+      if (card) {
+        card.style.display = activeSlots.has(slot) ? 'flex' : 'none';
+      }
+    });
+
+    (charts || []).forEach((c) => {
       const slot = c.slot;
       const titleEl = document.getElementById(`chart-slot-${slot}-title`);
       const targetDiv = document.getElementById(`chart-slot-${slot}`);
@@ -505,9 +652,18 @@
 
       if (titleEl) titleEl.innerText = c.title || `График ${slot}`;
 
-      if (!c.labels || c.labels.length === 0) {
-        targetDiv.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:13px;">Нет данных для выбранных фильтров</div>`;
-        return;
+      // Update Heatmap Toggle Button Icon for Slot 4
+      if (slot === 4) {
+        const btnHm = document.querySelector('[data-toggle-heatmap="4"]');
+        if (btnHm) {
+          if (c.type === 'heatmap') {
+            btnHm.innerText = '📈';
+            btnHm.title = 'Переключить на линейный график динамики';
+          } else {
+            btnHm.innerText = '▦';
+            btnHm.title = 'Переключить на тепловую матрицу регионов';
+          }
+        }
       }
 
       const layout = {
@@ -519,11 +675,11 @@
         barmode: 'group',
         bargap: 0.24,
         bargroupgap: 0.08,
-        showlegend: Object.keys(c.series).length > 1,
+        showlegend: Object.keys(c.series || {}).length > 1,
         legend: { orientation: 'h', y: -0.18, x: 0 },
         xaxis: {
           showgrid: false,
-          tickangle: c.labels.length > 8 ? -30 : 0,
+          tickangle: (c.labels && c.labels.length > 8) ? -30 : 0,
         },
         yaxis: {
           gridcolor: '#F1F5F9',
@@ -532,13 +688,42 @@
       };
 
       let traces = [];
-      const keys = Object.keys(c.series);
 
-      if (c.type === 'donut') {
-        const metricName = keys[0];
+      // 1. Heatmap Mode (Slot 4)
+      if (c.type === 'heatmap') {
+        const hx = c.heatmap_x || c.labels || [];
+        const hy = c.heatmap_y || [];
+        const hz = c.heatmap_z || [];
+
+        traces = [{
+          x: hx,
+          y: hy,
+          z: hz,
+          type: 'heatmap',
+          colorscale: [
+            [0.0, '#EF4444'],   // <80% red
+            [0.85, '#F59E0B'],  // 85% amber
+            [1.0, '#10B981'],   // 100% green
+            [1.2, '#047857']    // >120% deep emerald
+          ],
+          hoverongaps: false,
+          colorbar: {
+            title: c.metric_label || '% вып.',
+            titleside: 'top',
+            thickness: 12,
+            len: 0.85,
+          },
+        }];
+        layout.xaxis.tickangle = 0;
+        layout.showlegend = false;
+      }
+      // 2. Donut Mode
+      else if (c.type === 'donut') {
+        const keys = Object.keys(c.series || {});
+        const metricName = keys[0] || 'fact_amount';
         traces = [{
           labels: c.labels,
-          values: c.series[metricName],
+          values: c.series[metricName] || [],
           type: 'pie',
           hole: 0.55,
           textinfo: 'label+percent',
@@ -548,10 +733,13 @@
           },
         }];
         layout.showlegend = false;
-      } else if (c.type === 'hbar') {
-        const metricName = keys[0];
+      }
+      // 3. Horizontal Bar Mode
+      else if (c.type === 'hbar') {
+        const keys = Object.keys(c.series || {});
+        const metricName = keys[0] || 'fact_amount';
         traces = [{
-          x: c.series[metricName],
+          x: c.series[metricName] || [],
           y: c.labels,
           type: 'bar',
           orientation: 'h',
@@ -561,7 +749,10 @@
           },
         }];
         layout.yaxis.autorange = 'reversed';
-      } else if (c.type === 'line') {
+      }
+      // 4. Line Chart Mode
+      else if (c.type === 'line') {
+        const keys = Object.keys(c.series || {});
         keys.forEach((k, idx) => {
           traces.push({
             name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),
@@ -574,7 +765,7 @@
           });
         });
 
-        // Add 100% threshold line if needed
+        // Add 100% target threshold dotted line
         if (c.threshold) {
           layout.shapes = [{
             type: 'line',
@@ -586,8 +777,10 @@
             line: { color: '#EF4444', width: 2, dash: 'dot' },
           }];
         }
-      } else {
-        // Grouped bar or standard bar
+      }
+      // 5. Grouped Bar / Standard Bar
+      else {
+        const keys = Object.keys(c.series || {});
         const palette = ['#2563EB', '#93C5FD', '#10B981'];
         keys.forEach((k, idx) => {
           traces.push({
@@ -603,6 +796,27 @@
       Plotly.newPlot(targetDiv, traces, layout, {
         responsive: true,
         displayModeBar: false,
+      }).then(() => {
+        // Synchronized Zoom between Chart 1 and Chart 4
+        if (slot === 1) {
+          let syncing = false;
+          targetDiv.on('plotly_relayout', (eventdata) => {
+            if (syncing) return;
+            const target4 = document.getElementById('chart-slot-4');
+            if (target4 && target4.data && (eventdata['xaxis.range[0]'] !== undefined || eventdata['xaxis.autorange'] !== undefined)) {
+              syncing = true;
+              const update = {};
+              if (eventdata['xaxis.range[0]'] !== undefined) {
+                update['xaxis.range[0]'] = eventdata['xaxis.range[0]'];
+                update['xaxis.range[1]'] = eventdata['xaxis.range[1]'];
+              }
+              if (eventdata['xaxis.autorange'] !== undefined) {
+                update['xaxis.autorange'] = eventdata['xaxis.autorange'];
+              }
+              Plotly.relayout(target4, update).finally(() => { syncing = false; });
+            }
+          });
+        }
       });
     });
   }
@@ -731,21 +945,42 @@
   // ================= Security Audit Modal =================
   async function openAuditModal() {
     modalAudit.classList.add('show');
-    auditTbody.innerHTML = '<tr><td colspan="5" style="text-align:center">Загрузка журнала ИБ...</td></tr>';
+    auditTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:16px;">Загрузка журнала ИБ...</td></tr>';
     try {
       const records = await fetchApi('/api/meta/audit');
       if (!records || records.length === 0) {
-        auditTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Событий безопасности пока не зафиксировано</td></tr>';
+        auditTbody.innerHTML = `
+          <tr>
+            <td colspan="5">
+              <div class="audit-empty-state">
+                <div class="audit-shield">🛡️</div>
+                <h4>Активных инцидентов не зафиксировано</h4>
+                <p>
+                  Все выполненные операции соответствуют эшелонированной политике безопасности <strong>Zero Data Leakage</strong>.
+                  Система непрерывно фильтрует SQL-запросы на этапе синтаксического дерева и изолирует ядро вычислений.
+                </p>
+                <div class="audit-rules-list">
+                  <span>AST-валидация sqlglot</span>
+                  <span>Запрет DDL (DROP, CREATE, ALTER)</span>
+                  <span>Запрет DML (UPDATE, DELETE, INSERT)</span>
+                  <span>DuckDB Read-Only режим</span>
+                  <span>Песочница Polars DAG</span>
+                  <span>Таймаут выполнения 3.0с</span>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
         return;
       }
       auditTbody.innerHTML = records
         .map((r) => `
-          <tr>
-            <td>${r.ts ? r.ts.replace('T', ' ').substring(0, 19) : ''}</td>
-            <td><strong>${escapeHtml(r.event || '')}</strong></td>
-            <td>${r.level !== undefined ? 'Уровень ' + r.level : '—'}</td>
-            <td><code>${escapeHtml(r.rule || r.code || '')}</code></td>
-            <td>${escapeHtml(r.input || r.message || '')}</td>
+          <tr style="background:#FFF8F8;">
+            <td style="white-space:nowrap;font-size:12px;">${r.ts ? r.ts.replace('T', ' ').substring(0, 19) : ''}</td>
+            <td><span style="display:inline-block;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:700;background:#FEE2E2;color:#991B1B;">ЗАБЛОКИРОВАНО</span></td>
+            <td style="font-size:12px;"><strong>Уровень ${r.level !== undefined ? r.level : 1}</strong></td>
+            <td><code style="background:#F1F5F9;padding:2px 6px;border-radius:4px;color:#0F172A;font-size:11px;">${escapeHtml(r.rule || r.code || '')}</code></td>
+            <td style="color:#B91C1C;font-family:monospace;font-size:12px;">${escapeHtml(r.input || r.message || '')}</td>
           </tr>
         `)
         .join('');

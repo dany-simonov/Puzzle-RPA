@@ -38,4 +38,15 @@ def read_audit(limit: int = 50) -> list[dict]:
         return []
     with _lock:
         lines = AUDIT_PATH.read_text(encoding="utf-8").splitlines()
-    return [json.loads(x) for x in lines[-limit:]][::-1]
+    records = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            r = json.loads(line)
+            # Only return real security incidents (blocks, injection warnings, DDL/DML violations)
+            if r.get("event") == "blocked" or (r.get("level") and r.get("level") != "ok"):
+                records.append(r)
+        except Exception:
+            continue
+    return records[-limit:][::-1]
