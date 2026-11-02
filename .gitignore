@@ -13,8 +13,8 @@ venv/
 node_modules/
 
 # Данные и артефакты приложения
-data/
-storage/
+/data/
+/storage/
 *.parquet
 *.duckdb
 Sk students data.zip
