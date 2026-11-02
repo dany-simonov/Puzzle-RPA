@@ -1,0 +1,218 @@
+import re
+
+from backend.dsl import models as m
+from backend.engine import presets
+from backend.engine.session import State
+
+
+def compile_mock(user_text: str, state: State) -> m.Plan:
+    t = user_text.strip().lower()
+
+    # 1. Запрос на план-факт дашборд
+    if "план" in t and "факт" in t or "продаж" in t and ("собери" in t or "покажи" in t or "дашборд" in t):
+        period_kind = "last_year"
+        if "квартал" in t:
+            period_kind = "last_quarter"
+        elif "месяц" in t:
+            period_kind = "last_month"
+
+        dims = ["period", "region", "outlet", "product"]
+        if "клиент" in t:
+            dims.append("client")
+
+        cmds = [
+            m.FetchBaseTable(
+                cmd="FETCH_BASE_TABLE",
+                dims=dims,
+                measures=["plan_amount", "fact_amount"],
+                period=m.PeriodSpec(kind=period_kind),
+            ),
+            m.BuildDashboard(cmd="BUILD_DASHBOARD", title="План-факт продаж"),
+        ]
+        return m.Plan(
+            commands=cmds,
+            reply="Выгрузил данные и построил дашборд план-факта продаж.",
+            summary_template="План за выбранный период {{exec_verb}} на {{kpi_exec_pct}}%: факт {{kpi_fact}} при плане {{kpi_plan}} (отклонение {{kpi_diff_abs}}). Лидер по продажам — {{top_name}} ({{top_value}}). Динамика к прошлому периоду: {{dynamics_word}} {{kpi_dynamics_pct}}.",
+        )
+
+    # 2. Запрос по скидкам
+    if "скидк" in t and ("покажи" in t or "собери" in t or "дашборд" in t or "клиент" in t):
+        cmds = [
+            m.FetchBaseTable(
+                cmd="FETCH_BASE_TABLE",
+                dims=["period", "region", "client", "reason"],
+                measures=["fact_amount", "discount_amount"],
+                period=m.PeriodSpec(kind="last_year"),
+            ),
+            m.BuildDashboard(cmd="BUILD_DASHBOARD", title="Анализ скидок", preset="discounts"),
+        ]
+        return m.Plan(
+            commands=cmds,
+            reply="Выгрузил журнал скидок и построил аналитический дашборд.",
+            summary_template="За период предоставлено скидок на {{kpi_discount}}. Больше всего скидок — {{top_discount_name}} ({{top_discount_value}}).",
+        )
+
+    # 3. Перестройка графиков (проверяем ДО добавления колонок)
+    if "перестрой" in t or "график" in t and ("сортируй" in t or "покажи" in t or "измени" in t):
+        if "третий" in t or "3" in t or "топ" in t or "гистограмм" in t:
+            target_col = "execution_pct" if any(c.name == "execution_pct" for c in (state.ws.calc if state.ws else [])) else "fact_amount"
+            return m.Plan(
+                commands=[
+                    m.BindChartSpec(
+                        cmd="BIND_CHART_SPEC",
+                        slot=3,
+                        title="ТОП по выполнению плана",
+                        sort_by=target_col,
+                        sort_dir="desc",
+                        metrics=[target_col],
+                    )
+                ],
+                reply=f"Перестроил 3-й график: гистограмма ТОП с сортировкой по колонке «{target_col}».",
+            )
+        if "четверт" in t or "4" in t or "динамик" in t:
+            target_col = "fact_mom_pct" if any(c.name == "fact_mom_pct" for c in (state.ws.calc if state.ws else [])) else "exec_pct"
+            return m.Plan(
+                commands=[
+                    m.BindChartSpec(
+                        cmd="BIND_CHART_SPEC",
+                        slot=4,
+                        title="Динамика показателей во времени",
+                        metrics=[target_col],
+                    )
+                ],
+                reply=f"Перестроил 4-й график с учётом динамики «{target_col}».",
+            )
+
+    # 4. Вычисление: процент выполнения
+    if "процент" in t and "выполнен" in t or "выполнение" in t:
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="execution_pct",
+                    label="Выполнение плана, %",
+                    fmt="percent",
+                    formula={
+                        "op": "mul",
+                        "args": [
+                            {
+                                "op": "div",
+                                "args": [
+                                    {"op": "col", "name": "fact_amount"},
+                                    {"op": "col", "name": "plan_amount"},
+                                ],
+                            },
+                            {"op": "const", "value": 100},
+                        ],
+                    },
+                )
+            ],
+            reply="Добавил колонку «Выполнение плана, %» в единую таблицу.",
+        )
+
+    # 4. Вычисление: отклонение
+    if "отклонен" in t:
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="diff_abs",
+                    label="Отклонение, ₽",
+                    fmt="money",
+                    formula={
+                        "op": "sub",
+                        "args": [
+                            {"op": "col", "name": "fact_amount"},
+                            {"op": "col", "name": "plan_amount"},
+                        ],
+                    },
+                )
+            ],
+            reply="Добавил колонку «Отклонение, ₽» в таблицу.",
+        )
+
+    # 5. Вычисление: динамика к прошлому месяцу (MoM)
+    if "динамик" in t and ("месяц" in t or "мом" in t or "пред" in t):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="fact_mom_pct",
+                    label="Динамика к прошлому месяцу, %",
+                    fmt="percent",
+                    formula={"op": "pct_change", "arg": {"op": "col", "name": "fact_amount"}},
+                )
+            ],
+            reply="Рассчитал динамику факт продаж месяц к месяцу (MoM, %).",
+        )
+
+    # 6. Фильтр по региону
+    if "регион" in t or "центральн" in t or "северо-запад" in t or "урал" in t or "сибирь" in t:
+        reg = "Центральный"
+        if "северо-запад" in t:
+            reg = "Северо-Западный"
+        elif "урал" in t:
+            reg = "Уральский"
+        elif "сибирь" in t:
+            reg = "Сибирский"
+        return m.Plan(
+            commands=[
+                m.ConfigureControls(
+                    cmd="CONFIGURE_CONTROLS",
+                    filters={"region": [reg]},
+                )
+            ],
+            reply=f"Отфильтровал дашборд: выбран регион «{reg}». Все графики и KPI пересчитаны.",
+        )
+
+    # 9. Переключение разреза
+    if "разрез" in t or "точки" in t or "точкам" in t or "продуктам" in t or "товарам" in t:
+        sl = "outlet" if "точк" in t else ("product" if "продукт" in t or "товар" in t else "region")
+        return m.Plan(
+            commands=[m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice=sl)],
+            reply=f"Переключил срез дашборда на «{sl}».",
+        )
+
+    # 10. Переименование
+    m_ren = re.search(r"переименуй( дашборд)?( в| на)?\s*[«\"']?([^«\"']+)?[»\"']?$", t)
+    if m_ren and m_ren.group(3):
+        new_name = m_ren.group(3).strip()
+        return m.Plan(
+            commands=[m.RenameDashboard(cmd="RENAME_DASHBOARD", new_name=new_name)],
+            reply=f"Переименовал дашборд в «{new_name}».",
+        )
+
+    # 11. Удаление
+    m_del = re.search(r"удали( дашборд)?\s*[«\"']?([^«\"']+)?[»\"']?$", t)
+    if m_del and m_del.group(2) and "таблиц" not in t and "баз" not in t:
+        name = m_del.group(2).strip()
+        return m.Plan(
+            commands=[m.DeleteDashboard(cmd="DELETE_DASHBOARD", name=name)],
+            reply=f"Удаляю дашборд «{name}»...",
+        )
+
+    # 12. Поиск дашборда
+    m_find = re.search(r"найди( дашборд)?\s*(про|по)?\s*[«\"']?([^«\"']+)?[»\"']?$", t)
+    if m_find and m_find.group(3):
+        q = m_find.group(3).strip()
+        return m.Plan(
+            commands=[m.ListDashboards(cmd="LIST_DASHBOARDS", query=q)],
+            reply=f"Ищу дашборды по запросу «{q}»...",
+        )
+
+    # Default fallback: clarify
+    return m.Plan(
+        commands=[
+            m.ClarifyIntent(
+                cmd="CLARIFY_INTENT",
+                question="Уточните, пожалуйста, какую аналитическую задачу нужно решить?",
+                options=[
+                    "План-факт продаж по регионам",
+                    "Анализ скидок и клиентов",
+                    "Динамика за последний квартал",
+                    "Показать мои дашборды",
+                ],
+            )
+        ],
+        reply="Не до конца понял задачу, выберите один из вариантов ниже:",
+    )
