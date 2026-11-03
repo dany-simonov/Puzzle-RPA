@@ -51,7 +51,7 @@ SYSTEM_PROMPT = """Ты — аналитический ИИ-компилятор
 
 ДОСТУПНЫЕ КОМАНДЫ (поле "cmd"):
 1. FETCH_BASE_TABLE: выгрузка плоской таблицы из СУБД.
-   - dims: разрезы ("period", "region", "outlet", "product", "client", "category", "city", "outlet_type", "contract", "contract_status", "payment_terms", "reason", "segment"). Если не указано, бери ["period", "region", "outlet", "product"].
+   - dims: разрезы ("period", "region", "outlet", "product", "client", "category", "city", "outlet_type", "contract", "contract_status", "payment_terms", "reason", "segment"). Если не указано, бери ["period", "region", "outlet", "product", "contract"].
    - measures: метрики ("plan_amount", "fact_amount", "quantity", "deals_cnt", "discount_amount", "discount_cnt"). Если речь о план-факте, всегда бери ["plan_amount", "fact_amount"].
    - period: {"kind": "last_month"|"last_quarter"|"last_year"|"last_n_months"|"ytd"|"year"|"range", "n": 12, "year": 2025}
    - filters: {"region": ["Центральный"], ...}

@@ -32,7 +32,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
         elif "месяц" in t:
             period_kind = "last_month"
 
-        dims = ["period", "region", "outlet", "product"]
+        dims = ["period", "region", "outlet", "product", "contract"]
         if "клиент" in t:
             dims.append("client")
 
@@ -214,15 +214,41 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             reply="Рассчитал динамику факт продаж месяц к месяцу (MoM, %).",
         )
 
+    # 5.5 Сброс фильтров
+    if "сброс" in t or "очист" in t or "убери фильтр" in t or "все регион" in t or "снять фильтр" in t:
+        clear = ["*"] if ("все" in t or "фильтр" in t) else ["region"]
+        return m.Plan(
+            commands=[m.ConfigureControls(cmd="CONFIGURE_CONTROLS", clear_filters=clear)],
+            reply="Сбросил активные фильтры дашборда.",
+        )
+
     # 6. Фильтр по региону
-    if "регион" in t or "центральн" in t or "северо-запад" in t or "урал" in t or "сибирь" in t:
-        reg = "Центральный"
-        if "северо-запад" in t:
-            reg = "Северо-Западный"
-        elif "урал" in t:
-            reg = "Уральский"
-        elif "сибирь" in t:
-            reg = "Сибирский"
+    region_map = {
+        "дальн": "Дальневосточный",
+        "дфо": "Дальневосточный",
+        "приволж": "Приволжский",
+        "пфо": "Приволжский",
+        "северо-запад": "Северо-Западный",
+        "сзфо": "Северо-Западный",
+        "северо-кавказ": "Северо-Кавказский",
+        "скфо": "Северо-Кавказский",
+        "сибир": "Сибирский",
+        "сфо": "Сибирский",
+        "урал": "Уральский",
+        "уфо": "Уральский",
+        "центральн": "Центральный",
+        "цфо": "Центральный",
+        "южн": "Южный",
+        "юфо": "Южный",
+    }
+    found_reg = None
+    for k_reg, v_reg in region_map.items():
+        if k_reg in t:
+            found_reg = v_reg
+            break
+
+    if found_reg or ("регион" in t and "разрез" not in t):
+        reg = found_reg or "Центральный"
         return m.Plan(
             commands=[
                 m.ConfigureControls(
@@ -234,8 +260,17 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
         )
 
     # 9. Переключение разреза
-    if "разрез" in t or "точки" in t or "точкам" in t or "продуктам" in t or "товарам" in t:
-        sl = "outlet" if "точк" in t else ("product" if "продукт" in t or "товар" in t else "region")
+    if "разрез" in t or "срез" in t or "точки" in t or "точкам" in t or "продуктам" in t or "товарам" in t or "договор" in t or "контракт" in t or "клиент" in t:
+        if "договор" in t or "контракт" in t:
+            sl = "contract"
+        elif "продукт" in t or "товар" in t:
+            sl = "product"
+        elif "точк" in t or "магазин" in t:
+            sl = "outlet"
+        elif "клиент" in t or "контрагент" in t:
+            sl = "client"
+        else:
+            sl = "region"
         return m.Plan(
             commands=[m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice=sl)],
             reply=f"Переключил срез дашборда на «{sl}».",

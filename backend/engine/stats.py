@@ -55,7 +55,7 @@ def apply_filters(df: pl.DataFrame, filters: dict) -> pl.DataFrame:
         if not values or dim not in df.columns:
             continue
         if dim == "period":
-            vals = [date.fromisoformat(v[:10]) for v in values]
+            vals = [v if isinstance(v, date) else date.fromisoformat(str(v)[:10]) for v in values]
             df = df.filter(pl.col("period").is_in(vals))
         else:
             df = df.filter(pl.col(dim).is_in(values))
@@ -176,12 +176,13 @@ def kpi_snapshot(ws, kpis: list, controls: dict, fetch: dict) -> list[dict]:
         kind = k.get("type", "metric")
         if kind == "distinct":
             sub = f.filter(pl.col(k["where"]) > 0) if k.get("where") in f.columns else f
-            val = sub[k["dim"]].n_unique() if sub.height else 0
+            val = sub[k["dim"]].n_unique() if (sub.height and k.get("dim") in sub.columns) else 0
         elif kind == "dynamics":
             val = dynamics(ws.base, controls.get("filters", {}), k["metric"], measures)
         else:
             val = row.get(k["metric"])
-        out.append({"id": k["id"], "label": k["label"], "text": fmt_value(val, k.get("fmt", "number")), "value": val})
+        default_fmt = "int" if kind == "distinct" else "number"
+        out.append({"id": k["id"], "label": k["label"], "text": fmt_value(val, k.get("fmt", default_fmt)), "value": val})
     return out
 
 

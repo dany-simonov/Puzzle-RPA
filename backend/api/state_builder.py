@@ -308,11 +308,26 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         )
         narrative_text = stats.hydrate(state.summary_template, var_values)
 
-    # 6. Columnar data dictionary for zero-latency client compute
+    # 6. Columnar data dictionary for zero-latency client compute (<150KB payload)
     columns_data = {}
     if df_filtered.height > 0:
-        for col in df_filtered.columns:
-            s_col = df_filtered[col]
+        if df_filtered.height > 3000:
+            grp_dims = [d for d in ("region", "outlet", "product") if d in df_filtered.columns]
+            num_cols = [c for c in df_filtered.columns if df_filtered[c].dtype.is_numeric()]
+            if grp_dims and num_cols:
+                agg_exprs = [pl.col(c).sum().alias(c) for c in num_cols]
+                compact_df = df_filtered.group_by(grp_dims, maintain_order=True).agg(agg_exprs)
+                if "period" in df_filtered.columns:
+                    p_val = df_filtered["period"][0]
+                    compact_df = compact_df.with_columns(pl.lit(p_val).alias("period"))
+                target_df = compact_df
+            else:
+                target_df = df_filtered.head(3000)
+        else:
+            target_df = df_filtered
+
+        for col in target_df.columns:
+            s_col = target_df[col]
             if s_col.dtype == pl.Date:
                 columns_data[col] = [v.isoformat() if v else None for v in s_col.to_list()]
             elif s_col.dtype.is_numeric():
@@ -331,7 +346,7 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         "kpis": kpis,
         "charts": chart_payloads,
         "controls": state.controls,
-        "slice_options": [{"key": d, "label": DIMS[d].label} for d in presets.slice_options(list(ws.dims))],
+        "slice_options": [{"key": d, "label": DIMS[d].label if d in DIMS else d} for d in presets.slice_options(list(ws.dims))],
         "filter_options": filter_options,
         "table_preview": table_preview,
         "narrative": narrative_text,

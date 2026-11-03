@@ -334,6 +334,26 @@
                 </div>
               </div>
 
+              <div class="multiselect-container" id="filter-container-contract">
+                <label>Договор:</label>
+                <div class="ms-box" id="ms-contract" data-dim="contract">
+                  <div class="ms-btn" tabindex="0">
+                    <span class="ms-selected-text">Все договоры</span>
+                    <span class="ms-arrow">▾</span>
+                  </div>
+                  <div class="ms-menu">
+                    <div class="ms-search-wrap">
+                      <input type="text" class="ms-search-input" placeholder="Поиск договора...">
+                    </div>
+                    <div class="ms-quick-actions">
+                      <span class="ms-action-link ms-select-all">Выбрать все</span>
+                      <span class="ms-action-link ms-clear-all">Сбросить</span>
+                    </div>
+                    <div class="ms-items-list" id="ms-list-contract"></div>
+                  </div>
+                </div>
+              </div>
+
               <button class="btn btn-sm btn-outline" id="btn-clear-filters" title="Сбросить все выбранные фильтры">
                 Сбросить фильтры
               </button>
@@ -379,6 +399,13 @@
                   <button class="pill" data-view="dynamics">Динамика</button>
                 </div>
               </div>
+            </div>
+
+            <!-- Active Filters Chips Bar -->
+            <div class="active-filters-bar" id="active-filters-bar" style="display: none;">
+              <span class="active-filters-title">Фильтры:</span>
+              <div class="active-filters-list" id="active-filters-list"></div>
+              <button class="active-filters-reset-btn" id="btn-reset-active-filters" title="Сбросить все активные фильтры">Сбросить все</button>
             </div>
           </div>
 

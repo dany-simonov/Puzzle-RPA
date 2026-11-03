@@ -126,7 +126,7 @@ def export_xlsx(state: State) -> bytes:
                 dim_col_idx = 0
                 measure_col_idx = 1
                 for idx, col in enumerate(df.columns):
-                    if col in ("region", "outlet", "product", "period"):
+                    if col in ("region", "outlet", "product", "contract", "period"):
                         dim_col_idx = idx
                     elif "amount" in col or "fact" in col:
                         measure_col_idx = idx
@@ -303,8 +303,10 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
         return "<html><body><h3>Нет данных для отображения</h3></body></html>"
 
     df = stats.apply_filters(ws.frame(), state.controls.get("filters", {}))
+    total_row_count = df.height
+    sample_df = df.head(500)
     rows = []
-    for r in df.iter_rows(named=True):
+    for r in sample_df.iter_rows(named=True):
         rows.append({k: (v.isoformat() if isinstance(v, date) else v) for k, v in r.items()})
 
     schema = ws.schema()
@@ -361,7 +363,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
   <div class="header">
     <span class="badge">Автономный интерактивный отчет • Puzzle RPA</span>
     <h1>{title}</h1>
-    <p class="subtitle">{query} • Выгружено: {len(rows)} строк</p>
+    <p class="subtitle">{query} • Выгружено: {total_row_count:,} строк</p>
   </div>
 
   <div class="kpi-grid" id="kpi-container"></div>

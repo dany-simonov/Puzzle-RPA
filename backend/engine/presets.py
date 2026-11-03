@@ -5,7 +5,9 @@ SLICE_ORDER = ["region", "outlet", "product", "category", "client", "segment", "
 
 
 def slice_options(dims) -> list[str]:
-    return [d for d in SLICE_ORDER if d in dims]
+    ordered = [d for d in SLICE_ORDER if d in dims]
+    extras = [d for d in dims if d != "period" and d not in SLICE_ORDER]
+    return ordered + extras
 
 
 def choose_preset(measures) -> str:

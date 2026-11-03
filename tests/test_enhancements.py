@@ -176,3 +176,155 @@ def test_model_selection_endpoints(client):
     # Reset back to default
     client.post("/api/models/select", json={"model": "gemini-3.1-flash-lite"})
 
+
+def test_region_filter_stability_and_persistence(client):
+    sid = "test_stability_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд по продажам: план-факт по регионам и точкам за последний год"
+    })
+    assert res.status_code == 200
+    st_init = res.json()["state"]
+    initial_fact_str = next(k["text"] for k in st_init["kpis"] if k["id"] == "kpi_fact")
+
+    # Apply region filter: Дальневосточный
+    res_dv = client.post(f"/api/session/{sid}/controls", json={
+        "filters": {"region": ["Дальневосточный"], "outlet": [], "product": [], "contract": []}
+    })
+    assert res_dv.status_code == 200
+    st_dv = res_dv.json()["state"]
+    dv_fact_str = next(k["text"] for k in st_dv["kpis"] if k["id"] == "kpi_fact")
+    
+    # Value must be transformed and not equal to full total
+    assert dv_fact_str != initial_fact_str
+    assert st_dv["controls"]["filters"]["region"] == ["Дальневосточный"]
+
+    # Verify subsequent state query preserves the filter
+    res_check = client.get(f"/api/session/{sid}/state")
+    assert res_check.status_code == 200
+    assert res_check.json()["controls"]["filters"]["region"] == ["Дальневосточный"]
+
+
+def test_slice_switchers_product_and_contract(client):
+    sid = "test_slices_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд по продажам план-факт за последний год"
+    })
+    assert res.status_code == 200
+
+    # 1. Switch slice to product
+    res_prod = client.post(f"/api/session/{sid}/controls", json={"slice": "product"})
+    assert res_prod.status_code == 200
+    st_prod = res_prod.json()["state"]
+    assert st_prod["controls"]["slice"] == "product"
+    assert st_prod["charts"][1]["dim"] == "product"
+    assert st_prod["charts"][2]["dim"] == "product"
+
+    # 2. Switch slice to contract
+    res_cnt = client.post(f"/api/session/{sid}/controls", json={"slice": "contract"})
+    assert res_cnt.status_code == 200
+    st_cnt = res_cnt.json()["state"]
+    assert st_cnt["controls"]["slice"] == "contract"
+    assert st_cnt["charts"][1]["dim"] == "contract"
+    assert st_cnt["charts"][2]["dim"] == "contract"
+
+
+def test_filter_with_missing_dimension_no_crash(client):
+    sid = "test_safe_filters_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд план-факт продаж по регионам"
+    })
+    assert res.status_code == 200
+
+    # Send filter for arbitrary nonexistent dimension or empty list - must not crash or rollback
+    res_safe = client.post(f"/api/session/{sid}/controls", json={
+        "filters": {"nonexistent_dim": ["abc"], "outlet": []}
+    })
+    assert res_safe.status_code == 200
+    assert res_safe.json()["state"]["has_dashboard"] is True
+
+
+def test_repo_blob_with_custom_uploaded_columns(tmp_path):
+    from backend.storage.repo import Store
+    from backend.engine.session import State
+    from backend.engine.workspace import Workspace
+    import polars as pl
+
+    store = Store(db_path=tmp_path / "test_dashboards.sqlite", snap_dir=tmp_path / "snaps")
+    df = pl.DataFrame({
+        "custom_partner": ["A", "B"],
+        "custom_volume": [100.0, 200.0],
+    })
+    ws = Workspace(df, ("custom_partner",), ("custom_volume",))
+    state = State(ws=ws, title="Кастомный дашборд", query="Покажи кастомные данные")
+    
+    # Must not raise KeyError: 'custom_partner' or 'custom_volume'
+    meta = store.save(state, owner="test", title="Кастомный дашборд")
+    assert meta["id"] is not None
+    assert meta["title"] == "Кастомный дашборд"
+
+
+def test_stats_apply_filters_with_date_objects():
+    from backend.engine.stats import apply_filters
+    from datetime import date
+    import polars as pl
+
+    df = pl.DataFrame({
+        "period": [date(2025, 1, 1), date(2025, 2, 1)],
+        "val": [10, 20],
+    })
+    filtered = apply_filters(df, {"period": [date(2025, 1, 1)]})
+    assert filtered.height == 1
+    assert filtered["val"][0] == 10
+
+
+def test_stats_kpi_snapshot_missing_distinct_dimension():
+    from backend.engine.stats import kpi_snapshot
+    from backend.engine.workspace import Workspace
+    import polars as pl
+
+    df = pl.DataFrame({"period": [1], "fact_amount": [100.0]})
+    ws = Workspace(df, ("period",), ("fact_amount",))
+    # KPI for 'outlet' which is not in columns
+    kpis = [{"id": "k1", "label": "Активные точки", "type": "distinct", "dim": "outlet", "where": "fact_amount"}]
+    res = kpi_snapshot(ws, kpis, {}, {})
+    assert len(res) == 1
+    assert res[0]["text"] == "0"
+
+
+def test_mock_compiler_regions_and_slices():
+    from backend.llm.mock_compiler import compile_mock
+    from backend.engine.session import State
+
+    st = State(ws=None)
+
+    # Test Far East region
+    plan = compile_mock("Выбери дальневосточный регион", st)
+    assert plan.commands[0].filters["region"] == ["Дальневосточный"]
+
+    # Test Southern region
+    plan = compile_mock("Фильтр по южному региону", st)
+    assert plan.commands[0].filters["region"] == ["Южный"]
+
+    # Test Clear filters
+    plan = compile_mock("Сбрось фильтры", st)
+    assert plan.commands[0].clear_filters == ["*"]
+
+    # Test Contract slice
+    plan = compile_mock("Покажи в разрезе договоров", st)
+    assert plan.commands[0].slice == "contract"
+
+
+def test_slice_options_with_custom_dimension():
+    from backend.engine.presets import slice_options
+    res = slice_options(["period", "region", "custom_dept", "outlet"])
+    assert "region" in res
+    assert "outlet" in res
+    assert "custom_dept" in res
+    assert "period" not in res
+
+
+
+

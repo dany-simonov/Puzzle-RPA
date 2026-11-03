@@ -55,33 +55,22 @@
   padding: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
 
-/* Modern Minimalist Scrollbar (Claude / Anthropic style) */
+/* Zero-Scrollbar Design System: completely remove visible scrollbars / thumbs / ползунки */
 *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
-  border-radius: 9999px;
-  transition: background-color 0.2s;
-}
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.7);
-}
-*::-webkit-scrollbar-corner {
-  background: transparent;
-}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-corner,
 *::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
+  display: none !important;
+  background: transparent !important;
 }
 
 h1, h2, h3, h4, .brand-title, .kpi-card-value, .chart-title, .btn-primary, .burger-drawer-title, .modal-title-wrap h3 {
@@ -502,11 +491,12 @@ body {
   padding-bottom: 4px;
 }
 .demo-chips::-webkit-scrollbar {
-  height: 4px;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 .demo-chips::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-radius: 4px;
+  display: none !important;
 }
 .chip {
   white-space: nowrap;
@@ -906,8 +896,7 @@ body {
   height: 400px;
   box-sizing: border-box;
   position: relative;
-  resize: both !important; /* Horizontal and Vertical 2D Resizing */
-  overflow: hidden; /* Prevent internal browser scrollbars inside chart cards */
+  overflow: hidden;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .chart-wrapper:hover {
@@ -918,19 +907,6 @@ body {
   flex: 1 1 100% !important;
   width: 100% !important;
   max-width: 100% !important;
-}
-/* Visual grip handle on bottom-right corner */
-.chart-wrapper::after {
-  content: "";
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 12px;
-  height: 12px;
-  background-image: radial-gradient(circle, #94A3B8 1.5px, transparent 1.5px);
-  background-size: 4px 4px;
-  pointer-events: none;
-  opacity: 0.65;
 }
 .chart-header {
   display: flex;
@@ -1825,4 +1801,174 @@ body {
 .burger-model-select:focus {
   border-color: var(--primary);
 }
+
+/* ================= Active Filters Bar & Chart Interactivity ================= */
+.active-filters-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #F8FAFC;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  margin-top: 10px;
+}
+.active-filters-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.active-filters-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E40AF;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.active-filter-chip .chip-dim {
+  color: #64748B;
+  font-weight: 400;
+}
+.active-filter-chip .chip-remove {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  color: #1E40AF;
+  transition: background 0.15s, color 0.15s;
+}
+.active-filter-chip .chip-remove:hover {
+  background: #DBEAFE;
+  color: #DC2626;
+}
+.active-filters-reset-btn {
+  background: transparent;
+  border: none;
+  color: #64748B;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: color 0.15s;
+  text-decoration: underline;
+  margin-left: auto;
+}
+.active-filters-reset-btn:hover {
+  color: #DC2626;
+}
+
+/* Interactive Cross-Filtering Cursor on Plotly charts */
+.js-plotly-plot .plotly .bars > path,
+.js-plotly-plot .plotly .slice > path {
+  cursor: pointer !important;
+  transition: opacity 0.2s, filter 0.2s;
+}
+.js-plotly-plot .plotly .bars > path:hover,
+.js-plotly-plot .plotly .slice > path:hover {
+  filter: brightness(1.1);
+}
+
+/* Calc Column Highlight & Number Alignment */
+.data-table th.calc-col-head {
+  background: #ECFDF5;
+  color: #065F46;
+  border-bottom: 2px solid #10B981;
+}
+.data-table td.calc-col-cell {
+  background: #F0FDF4;
+  color: #166534;
+  font-weight: 600;
+}
+.data-table td.num-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th.num-head {
+  text-align: right;
+}
+
+/* Toast Notifications Container */
+.toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #1E293B;
+  color: #FFFFFF;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 380px;
+  animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.toast.toast-success {
+  background: #065F46;
+  border: 1px solid #059669;
+}
+.toast.toast-error {
+  background: #7F1D1D;
+  border: 1px solid #DC2626;
+}
+.toast.toast-info {
+  background: #1E3A8A;
+  border: 1px solid #2563EB;
+}
+.toast-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.toast-msg {
+  flex: 1;
+  line-height: 1.4;
+}
+.toast-close {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px;
+  line-height: 1;
+}
+.toast-close:hover {
+  color: #FFFFFF;
+}
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 

@@ -66,22 +66,49 @@ def norm_measure(key: str) -> str:
 def resolve_values(dim: str, wanted: list[str], universe: list[str]) -> list[str]:
     out = []
     low = {u.lower(): u for u in universe}
+    stop_tokens = {"федеральный", "округ", "фо", "регион", "г", "город", "обл", "область", "край", "гипермаркет", "магазин", "ул", "улица", "пр", "проспект"}
     for w in wanted:
         wl = str(w).strip().lower().strip("«»\"'")
         if wl in low:
             out.append(low[wl])
             continue
-        part = [u for u in universe if wl and wl in u.lower()]
+        part = [u for u in universe if wl and (wl in u.lower() or u.lower() in wl)]
         if len(part) == 1:
             out.append(part[0])
+            continue
         elif len(part) > 1:
+            clean_w = " ".join([t for t in re.findall(r"[a-zа-яё0-9]+", wl) if t not in stop_tokens])
+            sub = [u for u in part if clean_w and clean_w == " ".join([t for t in re.findall(r"[a-zа-яё0-9]+", u.lower()) if t not in stop_tokens])]
+            if len(sub) == 1:
+                out.append(sub[0])
+                continue
             raise Clarify(f"Нашлось несколько значений для «{w}» ({DIMS[dim].label}). Какое именно?", part[:8], f"filter:{dim}")
-        else:
-            close = difflib.get_close_matches(wl, list(low), n=4, cutoff=0.5)
-            hint = [low[c] for c in close]
-            if hint:
-                raise Clarify(f"Не нашёл «{w}» в разрезе «{DIMS[dim].label}». Возможно, вы имели в виду:", hint, f"filter:{dim}")
-            raise ExecError(f"Значение «{w}» не найдено в разрезе «{DIMS[dim].label}».", "ERR_VALUE_NOT_FOUND")
+        w_tokens = set(re.findall(r"[a-zа-яё0-9]+", wl)) - stop_tokens
+        if w_tokens:
+            token_matches = []
+            for u in universe:
+                u_tokens = set(re.findall(r"[a-zа-яё0-9]+", u.lower())) - stop_tokens
+                if w_tokens & u_tokens:
+                    token_matches.append(u)
+            if len(token_matches) == 1:
+                out.append(token_matches[0])
+                continue
+            elif len(token_matches) > 1:
+                ranked = sorted(token_matches, key=lambda u: len((set(re.findall(r"[a-zа-яё0-9]+", u.lower())) - stop_tokens) & w_tokens), reverse=True)
+                score1 = len((set(re.findall(r"[a-zа-яё0-9]+", ranked[0].lower())) - stop_tokens) & w_tokens)
+                score2 = len((set(re.findall(r"[a-zа-яё0-9]+", ranked[1].lower())) - stop_tokens) & w_tokens)
+                if score1 > score2:
+                    out.append(ranked[0])
+                    continue
+                raise Clarify(f"Нашлось несколько значений для «{w}» ({DIMS[dim].label}). Какое именно?", token_matches[:8], f"filter:{dim}")
+        close = difflib.get_close_matches(wl, list(low), n=4, cutoff=0.5)
+        hint = [low[c] for c in close]
+        if hint:
+            if len(hint) == 1:
+                out.append(hint[0])
+                continue
+            raise Clarify(f"Не нашёл «{w}» в разрезе «{DIMS[dim].label}». Возможно, вы имели в виду:", hint, f"filter:{dim}")
+        raise ExecError(f"Значение «{w}» не найдено в разрезе «{DIMS[dim].label}».", "ERR_VALUE_NOT_FOUND")
     return out
 
 
@@ -260,6 +287,12 @@ class Executor:
     def _fetch(self, session: Session, cmd: m.FetchBaseTable, events: list, user_text: str) -> None:
         s = session.state
         dims = list(dict.fromkeys(norm_dim(d) for d in cmd.dims)) or ["period"]
+        if "period" not in dims:
+            dims.insert(0, "period")
+        # Ensure core slice dimensions are loaded into OBT for rich interactive slicing and filtering
+        for extra_dim in ("region", "outlet", "product", "contract"):
+            if extra_dim not in dims:
+                dims.append(extra_dim)
         measures = list(dict.fromkeys(norm_measure(x) for x in cmd.measures))
         if not measures:
             raise ExecError("Не указано, какие показатели выгружать.")
@@ -381,25 +414,36 @@ class Executor:
             controls["filters"] = {}
         for d in cmd.clear_filters:
             controls["filters"].pop(d, None)
-        for d, vals in cmd.filters.items():
+        for d, vals in list(cmd.filters.items()):
             d = norm_dim(d)
+            if not vals:
+                controls["filters"].pop(d, None)
+                continue
             if d not in ws.dims:
-                raise ExecError(f"Фильтра по «{DIMS[d].label}» нет: этого разреза нет в таблице.")
+                continue
             if d == "period":
                 universe = sorted(ws.base["period"].unique().to_list())
                 picked = parse_period_values(vals, universe)
                 if not picked:
-                    raise ExecError("В выгруженной таблице нет таких периодов.")
+                    continue
                 controls["filters"]["period"] = picked
-            elif not vals:
-                controls["filters"].pop(d, None)
             else:
-                controls["filters"][d] = resolve_values(d, vals, sorted(ws.base[d].unique().to_list()))
+                universe = sorted(ws.base[d].unique().to_list())
+                try:
+                    controls["filters"][d] = resolve_values(d, vals, universe)
+                except Exception:
+                    low_u = {u.lower(): u for u in universe}
+                    matched = [low_u[v.lower()] for v in vals if v.lower() in low_u]
+                    if matched:
+                        controls["filters"][d] = matched
+                    else:
+                        controls["filters"].pop(d, None)
         if cmd.slice:
             sl = norm_dim(cmd.slice)
-            if sl not in presets.slice_options(list(ws.dims)):
-                raise ExecError(f"Разрез «{DIMS[sl].label}» недоступен в этой таблице.")
-            controls["slice"] = sl
+            if sl in presets.slice_options(list(ws.dims)):
+                controls["slice"] = sl
+            elif sl in presets.SLICE_ORDER or sl in DIMS:
+                controls["slice"] = sl
         if cmd.metric:
             if cmd.metric != "default" and cmd.metric not in cat:
                 raise ExecError(f"Метрики «{cmd.metric}» нет в таблице.")

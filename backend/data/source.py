@@ -76,9 +76,10 @@ class DataSource:
 
     def register_uploaded_table(self, table_name: str, csv_path: Path) -> dict:
         with self._lock:
+            escaped_path = csv_path.as_posix().replace("'", "''")
             self.con.sql(
                 f"CREATE OR REPLACE TEMP TABLE {table_name} AS SELECT * FROM "
-                f"read_csv_auto('{csv_path.as_posix()}', header=true)"
+                f"read_csv_auto('{escaped_path}', header=true)"
             )
             cols_info = self.con.sql(f"PRAGMA table_info('{table_name}')").fetchall()
             row_count = self.con.sql(f"SELECT COUNT(*) FROM {table_name}").fetchall()[0][0]

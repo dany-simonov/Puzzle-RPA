@@ -15,7 +15,7 @@
 
   let currentState = null;
   let isSending = false;
-  let activeFilters = { region: [], outlet: [], product: [] };
+  let activeFilters = { region: [], outlet: [], product: [], contract: [] };
 
   // DOM Elements
   const chatMessages = document.getElementById('chat-messages');
@@ -94,8 +94,8 @@
   const tableRowsBadge = document.getElementById('table-rows-badge');
 
   // Multi-select selections store
-  const filterSelections = { region: new Set(), outlet: new Set(), product: new Set() };
-  const filterSelectAllActive = { region: false, outlet: false, product: false };
+  const filterSelections = { region: new Set(), outlet: new Set(), product: new Set(), contract: new Set() };
+  const filterSelectAllActive = { region: false, outlet: false, product: false, contract: false };
 
   // AI Model Selection Store
   let currentActiveModel = localStorage.getItem('puzzle_model') || 'gemini-3.1-flash-lite';
@@ -444,16 +444,19 @@
 
     // Clear all filters
     btnClearFilters.addEventListener('click', async () => {
-      activeFilters = { region: [], outlet: [], product: [] };
+      activeFilters = { region: [], outlet: [], product: [], contract: [] };
       filterSelections.region.clear();
       filterSelections.outlet.clear();
       filterSelections.product.clear();
+      filterSelections.contract.clear();
       filterSelectAllActive.region = false;
       filterSelectAllActive.outlet = false;
       filterSelectAllActive.product = false;
+      filterSelectAllActive.contract = false;
       if (typeof ClientDataEngine !== 'undefined') {
         ClientDataEngine.applyInstantKPIs(activeFilters);
       }
+      renderActiveFilterChips();
       await updateControls({ clear_filters: ['*'] });
     });
 
@@ -681,6 +684,36 @@
     }, delay);
   }
 
+  // ================= Toast Notifications =================
+  function showToast(message, type = 'info') {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.className = 'toast-container';
+      document.body.appendChild(container);
+    }
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    const iconSvg = type === 'success'
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>'
+      : (type === 'error'
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>');
+    toast.innerHTML = `
+      <span class="toast-icon">${iconSvg}</span>
+      <span class="toast-msg">${escapeHtml(message)}</span>
+      <button class="toast-close">✕</button>
+    `;
+    toast.querySelector('.toast-close').onclick = () => toast.remove();
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(10px) scale(0.95)';
+      setTimeout(() => toast.remove(), 260);
+    }, 3800);
+  }
+
   async function updateControls(delta) {
     const reqId = ++activeControlsReqId;
     try {
@@ -690,11 +723,16 @@
         body: JSON.stringify(delta),
       });
       if (reqId !== activeControlsReqId) return;
+      if (res.events && res.events.some((ev) => ev.type === 'error')) {
+        const errEv = res.events.find((ev) => ev.type === 'error');
+        showToast(errEv.message || 'Ошибка применения фильтров', 'error');
+      }
       if (res.state) {
         renderState(res.state, true);
       }
     } catch (e) {
       console.error('Failed to update controls', e);
+      showToast('Ошибка сети при обновлении дашборда', 'error');
     }
   }
 
@@ -792,15 +830,20 @@
     canvasDashTitle.innerText = state.title || 'Дашборд';
     canvasDashPeriod.innerText = state.period_label || 'Весь период';
 
-    // Sync activeFilters from server controls if not actively changing from client
-    if (!isFromControls) {
-      const ctrlFilters = (state.controls && state.controls.filters) || {};
-      activeFilters = {
-        region: ctrlFilters.region ? [...ctrlFilters.region] : [],
-        outlet: ctrlFilters.outlet ? [...ctrlFilters.outlet] : [],
-        product: ctrlFilters.product ? [...ctrlFilters.product] : [],
-      };
-    }
+    // Sync activeFilters & filterSelections from server controls
+    const ctrlFilters = (state.controls && state.controls.filters) || {};
+    activeFilters = {
+      region: ctrlFilters.region ? [...ctrlFilters.region] : [],
+      outlet: ctrlFilters.outlet ? [...ctrlFilters.outlet] : [],
+      product: ctrlFilters.product ? [...ctrlFilters.product] : [],
+      contract: ctrlFilters.contract ? [...ctrlFilters.contract] : [],
+    };
+    ['region', 'outlet', 'product', 'contract'].forEach((dim) => {
+      filterSelections[dim] = new Set(activeFilters[dim]);
+      if (activeFilters[dim].length === 0) {
+        filterSelectAllActive[dim] = false;
+      }
+    });
 
     // 1. Render KPIs
     renderKPIs(state.kpis || []);
@@ -815,7 +858,7 @@
 
     // 3. Render Searchable Multi-Select Filters & Switchers
     renderFilters(state.filter_options || {}, activeFilters, isFromControls);
-    renderSwitchers(state.controls || {});
+    renderSwitchers(state.controls || {}, state.slice_options || null);
 
     // 4. Render 4 Plotly Charts (with sync zoom & heatmap)
     renderCharts(state.charts || []);
@@ -873,11 +916,13 @@
       const regFilter = filters.region && filters.region.length > 0 ? new Set(filters.region) : null;
       const outFilter = filters.outlet && filters.outlet.length > 0 ? new Set(filters.outlet) : null;
       const prdFilter = filters.product && filters.product.length > 0 ? new Set(filters.product) : null;
+      const cntFilter = filters.contract && filters.contract.length > 0 ? new Set(filters.contract) : null;
 
       for (let i = 0; i < n; i++) {
         if (regFilter && !regFilter.has(this.data.region[i])) continue;
         if (outFilter && !outFilter.has(this.data.outlet[i])) continue;
         if (prdFilter && !prdFilter.has(this.data.product[i])) continue;
+        if (cntFilter && this.data.contract && !cntFilter.has(this.data.contract[i])) continue;
 
         const p = this.data.plan_amount ? (this.data.plan_amount[i] || 0) : 0;
         const f = this.data.fact_amount ? (this.data.fact_amount[i] || 0) : 0;
@@ -935,11 +980,91 @@
     },
   };
 
+  // ================= Active Filters Chips UI =================
+  function renderActiveFilterChips() {
+    const bar = document.getElementById('active-filters-bar');
+    const list = document.getElementById('active-filters-list');
+    const btnReset = document.getElementById('btn-reset-active-filters');
+    if (!bar || !list) return;
+
+    list.innerHTML = '';
+    const dimNames = {
+      region: 'Регион',
+      outlet: 'Точка',
+      product: 'Продукт',
+      contract: 'Договор',
+    };
+
+    let totalFiltersCount = 0;
+
+    ['region', 'outlet', 'product', 'contract'].forEach((dim) => {
+      const vals = activeFilters[dim] || [];
+      vals.forEach((val) => {
+        totalFiltersCount++;
+        const chip = document.createElement('span');
+        chip.className = 'active-filter-chip';
+        chip.innerHTML = `
+          <span class="chip-dim">${dimNames[dim] || dim}:</span>
+          <span class="chip-val" title="${escapeHtml(val)}">${escapeHtml(val)}</span>
+          <span class="chip-remove" title="Удалить фильтр">✕</span>
+        `;
+        chip.querySelector('.chip-remove').onclick = () => {
+          filterSelections[dim].delete(val);
+          filterSelectAllActive[dim] = false;
+          activeFilters[dim] = Array.from(filterSelections[dim]);
+          if (typeof ClientDataEngine !== 'undefined') {
+            ClientDataEngine.applyInstantKPIs(activeFilters);
+          }
+          const msBox = document.getElementById('ms-' + dim);
+          if (msBox) {
+            const labelEl = msBox.querySelector('.ms-selected-text');
+            if (labelEl) {
+              const defaultTitles = { region: 'Все регионы', outlet: 'Все торговые точки', product: 'Все продукты', contract: 'Все договоры' };
+              const sz = filterSelections[dim].size;
+              labelEl.innerText = sz === 0 ? (defaultTitles[dim] || 'Все') : (sz === 1 ? filterSelections[dim].values().next().value : `${filterSelections[dim].values().next().value} (+${sz - 1})`);
+            }
+          }
+          renderActiveFilterChips();
+          debouncedUpdateControls({ filters: activeFilters }, 150);
+        };
+        list.appendChild(chip);
+      });
+    });
+
+    if (totalFiltersCount > 0) {
+      bar.style.display = 'flex';
+      if (btnReset) {
+        btnReset.onclick = async () => {
+          ['region', 'outlet', 'product', 'contract'].forEach((d) => {
+            activeFilters[d] = [];
+            filterSelections[d].clear();
+            filterSelectAllActive[d] = false;
+            const msBox = document.getElementById('ms-' + d);
+            if (msBox) {
+              const labelEl = msBox.querySelector('.ms-selected-text');
+              const defaultTitles = { region: 'Все регионы', outlet: 'Все торговые точки', product: 'Все продукты', contract: 'Все договоры' };
+              if (labelEl) labelEl.innerText = defaultTitles[d] || 'Все';
+            }
+          });
+          if (typeof ClientDataEngine !== 'undefined') {
+            ClientDataEngine.applyInstantKPIs(activeFilters);
+          }
+          renderActiveFilterChips();
+          await updateControls({ clear_filters: ['*'] });
+        };
+      }
+    } else {
+      bar.style.display = 'none';
+    }
+  }
+
   // ================= Searchable Multi-Select UI (Virtualized + 120ms Debounce) =================
   function renderFilters(options, selected, isFromControls = false) {
     setupMultiSelect('region', options.region || [], selected.region || [], 'Все регионы', isFromControls);
     setupMultiSelect('outlet', options.outlet || [], selected.outlet || [], 'Все торговые точки', isFromControls);
     setupMultiSelect('product', options.product || [], selected.product || [], 'Все продукты', isFromControls);
+    setupMultiSelect('contract', options.contract || [], selected.contract || [], 'Все договоры', isFromControls);
+    renderActiveFilterChips();
   }
 
   function setupMultiSelect(dim, allValues, selectedValues, defaultLabel, isFromControls = false) {
@@ -1042,6 +1167,7 @@
 
           activeFilters[dim] = (isAll || filterSelections[dim].size === 0) ? [] : Array.from(filterSelections[dim]);
           ClientDataEngine.applyInstantKPIs(activeFilters);
+          renderActiveFilterChips();
           debouncedUpdateControls({ filters: activeFilters }, 260);
         };
       });
@@ -1086,6 +1212,7 @@
 
         activeFilters[dim] = isAll ? [] : Array.from(filterSelections[dim]);
         ClientDataEngine.applyInstantKPIs(activeFilters);
+        renderActiveFilterChips();
         debouncedUpdateControls({ filters: activeFilters }, 260);
       };
     }
@@ -1103,12 +1230,25 @@
 
         activeFilters[dim] = Array.from(filterSelections[dim]);
         ClientDataEngine.applyInstantKPIs(activeFilters);
+        renderActiveFilterChips();
         debouncedUpdateControls({ filters: activeFilters }, 260);
       };
     }
   }
 
-  function renderSwitchers(ctrl) {
+  function renderSwitchers(ctrl, sliceOptions = null) {
+    if (sliceOptions && sliceOptions.length > 0 && sliceSwitchers) {
+      const allowedKeys = new Set(sliceOptions.map((o) => o.key));
+      sliceSwitchers.querySelectorAll('.pill').forEach((p) => {
+        const k = p.getAttribute('data-slice');
+        if (allowedKeys.has(k)) {
+          p.style.display = 'inline-block';
+          p.removeAttribute('disabled');
+        } else {
+          p.style.display = 'none';
+        }
+      });
+    }
     if (ctrl.slice) {
       sliceSwitchers.querySelectorAll('.pill').forEach((p) => {
         p.classList.toggle('active', p.getAttribute('data-slice') === ctrl.slice);
@@ -1188,6 +1328,7 @@
         xaxis: {
           automargin: true,
           showgrid: false,
+          rangeslider: { visible: false },
           tickangle: (c.labels && c.labels.length > 8 && !isHbar) ? -30 : 0,
           tickfont: { size: 10, color: '#64748B' },
         },
@@ -1319,6 +1460,60 @@
         responsive: true,
         displayModeBar: false,
       }).then(() => {
+        // Interactive Cross-Filtering: 1-click filter from chart elements
+        targetDiv.on('plotly_click', (eventdata) => {
+          if (!eventdata || !eventdata.points || eventdata.points.length === 0) return;
+          const pt = eventdata.points[0];
+          let clickedVal = null;
+          if (c.type === 'donut' || c.type === 'pie') {
+            clickedVal = pt.label;
+          } else if (c.type === 'hbar') {
+            clickedVal = pt.customdata || pt.y;
+          } else if (c.type === 'heatmap') {
+            clickedVal = pt.y;
+          } else if (c.type === 'grouped_bar' || c.type === 'bar') {
+            if (slot !== 1) {
+              clickedVal = pt.x || pt.label;
+            }
+          }
+
+          if (!clickedVal || clickedVal === 'Прочие' || clickedVal === 'Не определено') return;
+
+          // Target dimension from current slice or chart dim
+          const currentSlice = currentState?.controls?.slice || 'region';
+          let targetDim = (slot === 2 || slot === 3) ? currentSlice : (c.dim && c.dim !== '$slice' ? c.dim : 'region');
+          if (!['region', 'outlet', 'product', 'contract'].includes(targetDim)) {
+            targetDim = 'region';
+          }
+
+          // Toggle behavior: if already filtered solely to this value, toggle off (clear)
+          const setRef = filterSelections[targetDim] || new Set();
+          if (setRef.size === 1 && setRef.has(clickedVal)) {
+            filterSelections[targetDim].clear();
+            filterSelectAllActive[targetDim] = false;
+            activeFilters[targetDim] = [];
+          } else {
+            filterSelections[targetDim] = new Set([clickedVal]);
+            filterSelectAllActive[targetDim] = false;
+            activeFilters[targetDim] = [clickedVal];
+          }
+
+          if (typeof ClientDataEngine !== 'undefined') {
+            ClientDataEngine.applyInstantKPIs(activeFilters);
+          }
+          renderActiveFilterChips();
+          const msBox = document.getElementById('ms-' + targetDim);
+          if (msBox) {
+            const labelEl = msBox.querySelector('.ms-selected-text');
+            if (labelEl) {
+              const sz = filterSelections[targetDim].size;
+              const defaultTitles = { region: 'Все регионы', outlet: 'Все торговые точки', product: 'Все продукты', contract: 'Все договоры' };
+              labelEl.innerText = sz === 0 ? (defaultTitles[targetDim] || 'Все') : clickedVal;
+            }
+          }
+          debouncedUpdateControls({ filters: activeFilters }, 100);
+        });
+
         // Synchronized Zoom: Chart 1, Chart 4 axis + re-aggregating Chart 2 & 3
         if (slot === 1) {
           let syncing = false;
@@ -1372,24 +1567,43 @@
       return;
     }
 
-    tableRowsBadge.innerText = table.total_rows.toLocaleString('ru-RU');
-    infoText.innerText = `Показано ${table.rows.length} из ${table.total_rows.toLocaleString('ru-RU')} строк плоской витрины`;
+    const totalRowsCount = table.total_rows || table.rows.length;
+    tableRowsBadge.innerText = totalRowsCount.toLocaleString('ru-RU');
+    infoText.innerText = `Показано ${table.rows.length} из ${totalRowsCount.toLocaleString('ru-RU')} строк плоской витрины`;
 
-    // Headers
-    thead.innerHTML = `<tr>${table.columns.map((c) => `<th>${escapeHtml(c.label || c.name)}</th>`).join('')}</tr>`;
+    // Headers with calc badge and alignment
+    thead.innerHTML = `<tr>${table.columns.map((c) => {
+      const isNum = c.role === 'measure' || c.role === 'calc' || c.fmt === 'money' || c.fmt === 'percent' || c.fmt === 'int';
+      const isCalc = c.role === 'calc';
+      const cls = `${isNum ? 'num-head' : ''} ${isCalc ? 'calc-col-head' : ''}`.trim();
+      const calcBadge = isCalc ? ' <span style="font-size:9.5px;padding:1px 5px;background:#10B981;color:#fff;border-radius:4px;vertical-align:middle;font-weight:700;">calc</span>' : '';
+      return `<th class="${cls}">${escapeHtml(c.label || c.name)}${calcBadge}</th>`;
+    }).join('')}</tr>`;
 
-    // Rows
+    // Rows with currency and percent formatting
     tbody.innerHTML = table.rows
       .map((row) => {
         return `<tr>${table.columns
           .map((c) => {
             const val = row[c.name];
+            const isNum = typeof val === 'number';
+            const isCalc = c.role === 'calc';
             let formatted = val;
-            if (val === null || val === undefined) formatted = '—';
-            else if (typeof val === 'number') {
-              formatted = val.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+            if (val === null || val === undefined) {
+              formatted = '—';
+            } else if (isNum) {
+              if (c.fmt === 'percent' || (typeof c.name === 'string' && (c.name.includes('pct') || c.name.includes('exec')))) {
+                formatted = val.toFixed(1) + '%';
+              } else if (c.fmt === 'money' || c.unit === 'rub' || (typeof c.name === 'string' && (c.name.includes('amount') || c.name.includes('fact') || c.name.includes('plan')))) {
+                formatted = Math.round(val).toLocaleString('ru-RU') + '\u00A0₽';
+              } else if (c.fmt === 'int' || c.unit === 'pcs' || c.unit === 'cnt') {
+                formatted = Math.round(val).toLocaleString('ru-RU');
+              } else {
+                formatted = val.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+              }
             }
-            return `<td>${escapeHtml(String(formatted))}</td>`;
+            const cls = `${isNum ? 'num-cell' : ''} ${isCalc ? 'calc-col-cell' : ''}`.trim();
+            return `<td class="${cls}">${escapeHtml(String(formatted))}</td>`;
           })
           .join('')}</tr>`;
       })
@@ -1454,22 +1668,37 @@
   }
 
   window.openDashboardById = async function (did) {
-    modalDashboards.classList.remove('show');
-    const res = await fetchApi(`/api/dashboards/${did}/open?sid=${sessionId}`, { method: 'POST' });
-    if (res.state) renderState(res.state);
+    try {
+      modalDashboards.classList.remove('show');
+      const res = await fetchApi(`/api/dashboards/${did}/open?sid=${sessionId}`, { method: 'POST' });
+      if (res.state) renderState(res.state);
+      showToast('Дашборд успешно открыт', 'info');
+    } catch (e) {
+      showToast('Ошибка при открытии дашборда', 'error');
+    }
   };
 
   window.copyDashboardById = async function (did) {
-    await fetchApi(`/api/dashboards/${did}/copy`, { method: 'POST' });
-    await openDashboardsModal();
-    await refreshDashboardsCount();
+    try {
+      await fetchApi(`/api/dashboards/${did}/copy`, { method: 'POST' });
+      await openDashboardsModal();
+      await refreshDashboardsCount();
+      showToast('Копия дашборда создана', 'success');
+    } catch (e) {
+      showToast('Ошибка при копировании дашборда', 'error');
+    }
   };
 
   window.deleteDashboardById = async function (did) {
     if (confirm('Вы уверены, что хотите удалить этот дашборд?')) {
-      await fetchApi(`/api/dashboards/${did}`, { method: 'DELETE' });
-      await openDashboardsModal();
-      await refreshDashboardsCount();
+      try {
+        await fetchApi(`/api/dashboards/${did}`, { method: 'DELETE' });
+        await openDashboardsModal();
+        await refreshDashboardsCount();
+        showToast('Дашборд удалён', 'info');
+      } catch (e) {
+        showToast('Ошибка при удалении дашборда', 'error');
+      }
     }
   };
 

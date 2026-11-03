@@ -84,7 +84,8 @@ class Store:
         parts = [state.title, state.query]
         if state.ws:
             for c in state.ws.base_columns:
-                parts.append(DIMS[c].label if c in DIMS else MEASURES[c].label)
+                label = DIMS[c].label if c in DIMS else (MEASURES[c].label if c in MEASURES else str(c))
+                parts.append(label)
                 parts.append(c)
             for c in state.ws.calc:
                 parts += [c.label, c.name]
