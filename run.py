@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 import uvicorn
@@ -7,4 +8,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 if __name__ == "__main__":
-    uvicorn.run("backend.api.app:app", host="127.0.0.1", port=8000, reload=True, app_dir=str(ROOT))
+    port = int(os.getenv("PORT", 8000))
+    host = os.getenv("HOST", "0.0.0.0")
+    reload = os.getenv("RELOAD", "false").lower() == "true"
+    uvicorn.run("backend.api.app:app", host=host, port=port, reload=reload, app_dir=str(ROOT))
+

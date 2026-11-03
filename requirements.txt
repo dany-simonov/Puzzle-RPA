@@ -8,5 +8,6 @@ pydantic
 httpx
 python-dotenv
 xlsxwriter
+python-multipart
 pytest
 pytest-asyncio
