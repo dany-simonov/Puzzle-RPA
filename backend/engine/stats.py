@@ -34,7 +34,7 @@ def fmt_money(v) -> str:
     if v is None:
         return "н/д"
     sign = "−" if v < 0 else ""
-    return f"{sign}{abs(round(v)):,}".replace(",", " ") + " ₽"
+    return f"{sign}{abs(round(v)):,}".replace(",", "\u00A0") + "\u00A0₽"
 
 
 def fmt_signed_money(v) -> str:

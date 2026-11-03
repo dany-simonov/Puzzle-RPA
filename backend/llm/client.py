@@ -27,15 +27,31 @@ def clean_json_response(raw: str) -> str:
     return raw
 
 
+AVAILABLE_MODELS = [
+    {"id": "gemini-3.1-flash-lite", "name": "Gemini 3.1 Flash-Lite", "desc": "Быстрая модель (по умолчанию)"},
+    {"id": "gemini-3.5-flash-lite", "name": "Gemini 3.5 Flash", "desc": "Сбалансированная модель"},
+    {"id": "gemma-4-31b-it", "name": "Gemma 4 31B", "desc": "Точная аналитическая модель"},
+    {"id": "mock", "name": "Локальный детерминированный движок", "desc": "Автономный режим без внешних запросов"},
+]
+
+
 class LLMCompiler:
     def __init__(self):
+        self.active_model = config.MODEL_PRIMARY
         self.models_chain = [
             config.MODEL_PRIMARY,
             config.MODEL_FALLBACK,
             config.MODEL_LAST_RESORT,
         ]
 
-    def compile(self, user_text: str, state: State) -> Tuple[m.Plan, str]:
+    def set_model(self, model_id: str) -> str:
+        valid_ids = [m["id"] for m in AVAILABLE_MODELS]
+        if model_id in valid_ids:
+            self.active_model = model_id
+            return model_id
+        return self.active_model
+
+    def compile(self, user_text: str, state: State, preferred_model: str = None) -> Tuple[m.Plan, str]:
         """
         Translates user text to a Plan of DSL commands.
         Returns (Plan, source_info: "fast_path"|"cache"|model_name|"mock").
@@ -48,15 +64,20 @@ class LLMCompiler:
         if fast is not None:
             return fast, "fast_path"
 
+        target_model = preferred_model or self.active_model
+
         # 2. Check if mock mode is forced or API key missing
-        if config.LLM_MOCK or not config.GEMINI_API_KEY:
+        if target_model == "mock" or config.LLM_MOCK or not config.GEMINI_API_KEY:
             mock_plan = compile_mock(user_text, state)
             return mock_plan, "mock"
 
         state_desc = build_state_descriptor(state)
 
+        # Arrange chain with target_model first
+        current_chain = [target_model] + [m for m in self.models_chain if m != target_model]
+
         # 3. Disk Cache check
-        for model in self.models_chain:
+        for model in current_chain:
             cached = cache.get(user_text, state_desc, model)
             if cached:
                 try:
@@ -72,7 +93,7 @@ class LLMCompiler:
         )
 
         last_error = None
-        for model in self.models_chain:
+        for model in current_chain:
             if not limiter.can_call(model):
                 logger.warning("Rate limit hit for model %s, trying fallback", model)
                 continue

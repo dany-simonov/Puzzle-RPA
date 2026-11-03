@@ -48,6 +48,11 @@ def get_session(sid: str) -> Session:
 class ChatRequest(BaseModel):
     session_id: str
     message: str
+    model: Optional[str] = None
+
+
+class ModelSelectRequest(BaseModel):
+    model: str
 
 
 class ControlsUpdateRequest(BaseModel):
@@ -73,7 +78,7 @@ async def chat_endpoint(req: ChatRequest):
 
     # 1. Compile through LLM (or fast path) with safety check
     try:
-        plan, source_name = llm_compiler.compile(user_text, session.state)
+        plan, source_name = llm_compiler.compile(user_text, session.state, preferred_model=req.model)
     except audit.GuardrailError as e:
         audit.audit("blocked", session.id, command="chat", **e.public(), input=user_text[:300])
         ui_state = build_ui_state(session.state, source)
@@ -117,6 +122,18 @@ async def get_state_endpoint(sid: str):
     ui_state = build_ui_state(session.state, source)
     ui_state["history"] = session.history()
     return ui_state
+
+
+@app.get("/api/models")
+async def list_models_endpoint():
+    from backend.llm.client import AVAILABLE_MODELS
+    return {"models": AVAILABLE_MODELS, "active_model": llm_compiler.active_model}
+
+
+@app.post("/api/models/select")
+async def select_model_endpoint(req: ModelSelectRequest):
+    active = llm_compiler.set_model(req.model)
+    return {"status": "ok", "active_model": active}
 
 
 @app.post("/api/session/{sid}/controls")

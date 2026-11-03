@@ -97,8 +97,37 @@
   const filterSelections = { region: new Set(), outlet: new Set(), product: new Set() };
   const filterSelectAllActive = { region: false, outlet: false, product: false };
 
+  // AI Model Selection Store
+  let currentActiveModel = localStorage.getItem('puzzle_model') || 'gemini-3.1-flash-lite';
+  const btnModelPicker = document.getElementById('btn-model-picker');
+  const modelDropdownMenu = document.getElementById('model-dropdown-menu');
+  const headerModelName = document.getElementById('header-model-name');
+  const burgerModelSelect = document.getElementById('burger-model-select');
+
+  function updateModelUI(modelId) {
+    currentActiveModel = modelId;
+    localStorage.setItem('puzzle_model', modelId);
+
+    const modelNames = {
+      'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite',
+      'gemini-3.5-flash-lite': 'Gemini 3.5 Flash',
+      'gemma-4-31b-it': 'Gemma 4 31B',
+      'mock': 'Локальный движок (Offline)',
+    };
+    const title = modelNames[modelId] || modelId;
+    if (headerModelName) headerModelName.innerText = title;
+    if (burgerModelSelect) burgerModelSelect.value = modelId;
+
+    if (modelDropdownMenu) {
+      modelDropdownMenu.querySelectorAll('.model-opt').forEach((opt) => {
+        opt.classList.toggle('selected', opt.getAttribute('data-model') === modelId);
+      });
+    }
+  }
+
   // ================= Init =================
   async function init() {
+    updateModelUI(currentActiveModel);
     setupEventListeners();
     await loadDemoPrompts();
     await refreshDashboardsCount();
@@ -168,6 +197,55 @@
         window.open(`/api/session/${sessionId}/export/${fmt}`, '_blank');
       });
     });
+
+    // Model Switching (Header popover)
+    if (btnModelPicker && modelDropdownMenu) {
+      btnModelPicker.addEventListener('click', (e) => {
+        e.stopPropagation();
+        modelDropdownMenu.classList.toggle('show');
+      });
+
+      modelDropdownMenu.querySelectorAll('.model-opt').forEach((opt) => {
+        opt.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const chosen = opt.getAttribute('data-model');
+          updateModelUI(chosen);
+          modelDropdownMenu.classList.remove('show');
+          try {
+            await fetchApi('/api/models/select', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: chosen }),
+            });
+          } catch (err) {
+            console.warn('Model selection notification error', err);
+          }
+        });
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.model-picker-wrap')) {
+          modelDropdownMenu.classList.remove('show');
+        }
+      });
+    }
+
+    // Model Switching (Burger Drawer select)
+    if (burgerModelSelect) {
+      burgerModelSelect.addEventListener('change', async () => {
+        const chosen = burgerModelSelect.value;
+        updateModelUI(chosen);
+        try {
+          await fetchApi('/api/models/select', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: chosen }),
+          });
+        } catch (err) {
+          console.warn('Model selection notification error', err);
+        }
+      });
+    }
 
     // Burger Drawer toggle
     function openBurgerDrawer() {
@@ -565,7 +643,7 @@
       const data = await fetchApi('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionId, message: text }),
+        body: JSON.stringify({ session_id: sessionId, message: text, model: currentActiveModel }),
       });
 
       // Remove thinking indicator
@@ -593,15 +671,27 @@
     }
   }
 
+  let controlsDebounceTimer = null;
+  let activeControlsReqId = 0;
+
+  function debouncedUpdateControls(delta, delay = 260) {
+    clearTimeout(controlsDebounceTimer);
+    controlsDebounceTimer = setTimeout(() => {
+      updateControls(delta);
+    }, delay);
+  }
+
   async function updateControls(delta) {
+    const reqId = ++activeControlsReqId;
     try {
       const res = await fetchApi(`/api/session/${sessionId}/controls`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(delta),
       });
+      if (reqId !== activeControlsReqId) return;
       if (res.state) {
-        renderState(res.state);
+        renderState(res.state, true);
       }
     } catch (e) {
       console.error('Failed to update controls', e);
@@ -677,7 +767,7 @@
   }
 
   // ================= State & Visual Rendering =================
-  function renderState(state) {
+  function renderState(state, isFromControls = false) {
     currentState = state;
     if (typeof ClientDataEngine !== 'undefined') {
       ClientDataEngine.init(state);
@@ -702,13 +792,15 @@
     canvasDashTitle.innerText = state.title || 'Дашборд';
     canvasDashPeriod.innerText = state.period_label || 'Весь период';
 
-    // Sync activeFilters from server controls
-    const ctrlFilters = (state.controls && state.controls.filters) || {};
-    activeFilters = {
-      region: ctrlFilters.region ? [...ctrlFilters.region] : [],
-      outlet: ctrlFilters.outlet ? [...ctrlFilters.outlet] : [],
-      product: ctrlFilters.product ? [...ctrlFilters.product] : [],
-    };
+    // Sync activeFilters from server controls if not actively changing from client
+    if (!isFromControls) {
+      const ctrlFilters = (state.controls && state.controls.filters) || {};
+      activeFilters = {
+        region: ctrlFilters.region ? [...ctrlFilters.region] : [],
+        outlet: ctrlFilters.outlet ? [...ctrlFilters.outlet] : [],
+        product: ctrlFilters.product ? [...ctrlFilters.product] : [],
+      };
+    }
 
     // 1. Render KPIs
     renderKPIs(state.kpis || []);
@@ -722,7 +814,7 @@
     }
 
     // 3. Render Searchable Multi-Select Filters & Switchers
-    renderFilters(state.filter_options || {}, activeFilters);
+    renderFilters(state.filter_options || {}, activeFilters, isFromControls);
     renderSwitchers(state.controls || {});
 
     // 4. Render 4 Plotly Charts (with sync zoom & heatmap)
@@ -754,9 +846,10 @@
         }
       }
 
+      const formattedText = (k.text || 'н/д').replace(/ ₽$/, '\u00A0₽').replace(/(\d+)\s+₽/, '$1\u00A0₽');
       card.innerHTML = `
         <div class="kpi-card-label">${escapeHtml(k.label)}</div>
-        <div class="kpi-card-value">${escapeHtml(k.text || 'н/д')}</div>
+        <div class="kpi-card-value" title="${escapeHtml(k.text || '')}">${escapeHtml(formattedText)}</div>
         ${statusHtml}
       `;
       kpiGrid.appendChild(card);
@@ -812,11 +905,14 @@
         const valEl = card.querySelector('.kpi-card-value');
         if (!valEl) return;
         if (lbl.includes('план') && !lbl.includes('выполнен') && !lbl.includes('отклонен')) {
-          valEl.innerText = Math.round(res.totalPlan).toLocaleString('ru-RU') + ' ₽';
+          valEl.innerText = Math.round(res.totalPlan).toLocaleString('ru-RU') + '\u00A0₽';
+          valEl.title = valEl.innerText;
         } else if (lbl.includes('факт')) {
-          valEl.innerText = Math.round(res.totalFact).toLocaleString('ru-RU') + ' ₽';
+          valEl.innerText = Math.round(res.totalFact).toLocaleString('ru-RU') + '\u00A0₽';
+          valEl.title = valEl.innerText;
         } else if (lbl.includes('выполнение')) {
           valEl.innerText = res.execPct !== null ? res.execPct.toFixed(1) + '%' : 'н/д';
+          valEl.title = valEl.innerText;
           const tag = card.querySelector('.kpi-status-tag');
           if (tag && res.execPct !== null) {
             tag.className = `kpi-status-tag ${res.execPct >= 100 ? 'status-green' : (res.execPct >= 90 ? 'status-amber' : 'status-red')}`;
@@ -824,7 +920,8 @@
           }
         } else if (lbl.includes('отклонение')) {
           const sign = res.diffAbs > 0 ? '+' : '';
-          valEl.innerText = sign + Math.round(res.diffAbs).toLocaleString('ru-RU') + ' ₽';
+          valEl.innerText = sign + Math.round(res.diffAbs).toLocaleString('ru-RU') + '\u00A0₽';
+          valEl.title = valEl.innerText;
           const tag = card.querySelector('.kpi-status-tag');
           if (tag) {
             tag.className = `kpi-status-tag ${res.diffAbs >= 0 ? 'status-green' : 'status-red'}`;
@@ -839,15 +936,20 @@
   };
 
   // ================= Searchable Multi-Select UI (Virtualized + 120ms Debounce) =================
-  function renderFilters(options, selected) {
-    setupMultiSelect('region', options.region || [], selected.region || [], 'Все регионы');
-    setupMultiSelect('outlet', options.outlet || [], selected.outlet || [], 'Все торговые точки');
-    setupMultiSelect('product', options.product || [], selected.product || [], 'Все продукты');
+  function renderFilters(options, selected, isFromControls = false) {
+    setupMultiSelect('region', options.region || [], selected.region || [], 'Все регионы', isFromControls);
+    setupMultiSelect('outlet', options.outlet || [], selected.outlet || [], 'Все торговые точки', isFromControls);
+    setupMultiSelect('product', options.product || [], selected.product || [], 'Все продукты', isFromControls);
   }
 
-  function setupMultiSelect(dim, allValues, selectedValues, defaultLabel) {
+  function setupMultiSelect(dim, allValues, selectedValues, defaultLabel, isFromControls = false) {
     const box = document.getElementById('ms-' + dim);
     if (!box) return;
+
+    const isOpen = box.classList.contains('open');
+    if (isOpen && isFromControls) {
+      return; // Protect active user interaction: do not wipe DOM or reset selections
+    }
 
     const labelEl = box.querySelector('.ms-selected-text');
     const itemsContainer = document.getElementById('ms-list-' + dim);
@@ -940,7 +1042,7 @@
 
           activeFilters[dim] = (isAll || filterSelections[dim].size === 0) ? [] : Array.from(filterSelections[dim]);
           ClientDataEngine.applyInstantKPIs(activeFilters);
-          updateControls({ filters: activeFilters });
+          debouncedUpdateControls({ filters: activeFilters }, 260);
         };
       });
     }
@@ -977,13 +1079,14 @@
         filterSelectAllActive[dim] = isAll;
         updateLabel();
 
-        const st = itemsContainer.scrollTop;
-        renderVirtualWindow();
-        itemsContainer.scrollTop = st;
+        // Update DOM checkboxes directly without wiping scroll
+        itemsContainer.querySelectorAll('.ms-checkbox').forEach((c) => {
+          c.checked = filterSelections[dim].has(c.value);
+        });
 
         activeFilters[dim] = isAll ? [] : Array.from(filterSelections[dim]);
         ClientDataEngine.applyInstantKPIs(activeFilters);
-        updateControls({ filters: activeFilters });
+        debouncedUpdateControls({ filters: activeFilters }, 260);
       };
     }
     if (btnClearAll) {
@@ -993,13 +1096,14 @@
         filterSelectAllActive[dim] = false;
         updateLabel();
 
-        const st = itemsContainer.scrollTop;
-        renderVirtualWindow();
-        itemsContainer.scrollTop = st;
+        // Update DOM checkboxes directly without wiping scroll
+        itemsContainer.querySelectorAll('.ms-checkbox').forEach((c) => {
+          c.checked = filterSelections[dim].has(c.value);
+        });
 
         activeFilters[dim] = Array.from(filterSelections[dim]);
         ClientDataEngine.applyInstantKPIs(activeFilters);
-        updateControls({ filters: activeFilters });
+        debouncedUpdateControls({ filters: activeFilters }, 260);
       };
     }
   }
@@ -1061,25 +1165,37 @@
         }
       }
 
+      const isHbar = c.type === 'hbar';
       const layout = {
-        margin: { t: 25, r: 25, l: 65, b: 50 },
+        autosize: true,
+        margin: {
+          t: 24,
+          r: 20,
+          l: isHbar ? 140 : 54,
+          b: (c.labels && c.labels.length > 8 && !isHbar) ? 58 : 36,
+          pad: 4,
+        },
         paper_bgcolor: 'transparent',
         plot_bgcolor: 'transparent',
         font: { family: 'Manrope, Inter, Segoe UI, sans-serif', size: 11, color: '#64748B' },
         colorway: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
         hovermode: 'closest',
         barmode: 'group',
-        bargap: 0.24,
+        bargap: 0.22,
         bargroupgap: 0.08,
         showlegend: Object.keys(c.series || {}).length > 1,
-        legend: { orientation: 'h', y: -0.18, x: 0 },
+        legend: { orientation: 'h', y: -0.16, x: 0 },
         xaxis: {
+          automargin: true,
           showgrid: false,
-          tickangle: (c.labels && c.labels.length > 8) ? -30 : 0,
+          tickangle: (c.labels && c.labels.length > 8 && !isHbar) ? -30 : 0,
+          tickfont: { size: 10, color: '#64748B' },
         },
         yaxis: {
+          automargin: true,
           gridcolor: '#F1F5F9',
           zerolinecolor: '#E2E8F0',
+          tickfont: { size: 10, color: '#64748B' },
         },
       };
 
@@ -1130,13 +1246,21 @@
         }];
         layout.showlegend = false;
       }
-      // 3. Horizontal Bar Mode
+      // 3. Horizontal Bar Mode (Slot 3: ТОП регионов / торговых точек)
       else if (c.type === 'hbar') {
         const keys = Object.keys(c.series || {});
         const metricName = keys[0] || 'fact_amount';
+        const rawLabels = c.labels || [];
+        const axisLabels = rawLabels.map((lbl) => {
+          if (!lbl) return '';
+          return lbl.length > 24 ? lbl.slice(0, 23) + '…' : lbl;
+        });
+
         traces = [{
           x: c.series[metricName] || [],
-          y: c.labels,
+          y: axisLabels,
+          customdata: rawLabels,
+          hovertemplate: '<b>%{customdata}</b><br>Значение: %{x:,.0f} ₽<extra></extra>',
           type: 'bar',
           orientation: 'h',
           marker: {
@@ -1145,6 +1269,8 @@
           },
         }];
         layout.yaxis.autorange = 'reversed';
+        layout.yaxis.automargin = true;
+        layout.xaxis.automargin = true;
       }
       // 4. Line Chart Mode
       else if (c.type === 'line') {
