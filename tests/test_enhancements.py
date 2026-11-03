@@ -1,0 +1,120 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.api.app import app
+from backend.data.source import DataSource
+from backend.engine.obt import FetchSpec, fetch
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    from backend import config
+    monkeypatch.setattr(config, "LLM_MOCK", True)
+    return TestClient(app)
+
+
+def test_contracts_stream_and_dimensions():
+    source = DataSource()
+    spec = FetchSpec(dims=["contract", "contract_status"], measures=["fact_amount"])
+    res = fetch(source, spec)
+    assert res.df.height > 0
+    assert "contract" in res.df.columns
+    assert "contract_status" in res.df.columns
+    statuses = res.df["contract_status"].unique().to_list()
+    assert "Действует" in statuses or "Завершён" in statuses
+
+
+def test_bidirectional_cascades(client):
+    sid = "test_cascade_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд по продажам план-факт по регионам и точкам за последний год"
+    })
+    assert res.status_code == 200
+    state = res.json()["state"]
+    assert "filter_options" in state
+
+    # 1. When region is filtered, outlets should cascade
+    res_reg = client.post(f"/api/session/{sid}/controls", json={
+        "filters": {"region": ["Центральный"]}
+    })
+    assert res_reg.status_code == 200
+    reg_opts = res_reg.json()["state"]["filter_options"]
+    assert len(reg_opts["outlet"]) > 0
+    assert len(reg_opts["outlet"]) < len(state["filter_options"]["outlet"])
+
+    # 2. When outlet is filtered, regions should cascade to its parent region
+    chosen_outlet = reg_opts["outlet"][0]
+    res_out = client.post(f"/api/session/{sid}/controls", json={
+        "filters": {"outlet": [chosen_outlet]}
+    })
+    assert res_out.status_code == 200
+    out_opts = res_out.json()["state"]["filter_options"]
+    assert "Центральный" in out_opts["region"]
+    assert len(out_opts["region"]) == 1
+
+
+def test_metric_and_view_switchers(client):
+    sid = "test_switchers_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд план-факт продаж по регионам за последний год"
+    })
+    assert res.status_code == 200
+
+    # 1. Switch view to pct
+    res_pct = client.post(f"/api/session/{sid}/controls", json={
+        "view": "pct"
+    })
+    assert res_pct.status_code == 200
+    st_pct = res_pct.json()["state"]
+    assert st_pct["controls"]["view"] == "pct"
+    # Chart 2 title should indicate %
+    assert "%" in st_pct["charts"][1]["title"]
+
+    # 2. Switch view to dynamics
+    res_dyn = client.post(f"/api/session/{sid}/controls", json={
+        "view": "dynamics"
+    })
+    assert res_dyn.status_code == 200
+    assert res_dyn.json()["state"]["controls"]["view"] == "dynamics"
+
+    # 3. Switch metric to discount_amount (if available) or fact_amount
+    res_m = client.post(f"/api/session/{sid}/controls", json={
+        "metric": "fact_amount"
+    })
+    assert res_m.status_code == 200
+    assert res_m.json()["state"]["controls"]["metric"] == "fact_amount"
+
+
+def test_synchronous_zoom_range(client):
+    sid = "test_zoom_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд план-факт продаж по регионам за последний год"
+    })
+    assert res.status_code == 200
+
+    # Send zoom range
+    res_zoom = client.post(f"/api/session/{sid}/controls", json={
+        "zoom_range": ["2025-01-01", "2025-06-30"]
+    })
+    assert res_zoom.status_code == 200
+    st_zoom = res_zoom.json()["state"]
+    assert st_zoom["controls"]["zoom_range"] == ["2025-01-01", "2025-06-30"]
+
+
+def test_columns_data_client_compute_payload(client):
+    sid = "test_client_compute_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд план-факт продаж по регионам за последний год"
+    })
+    assert res.status_code == 200
+    state = res.json()["state"]
+    assert "columns_data" in state
+    cd = state["columns_data"]
+    assert "period" in cd
+    assert "region" in cd
+    assert "fact_amount" in cd
+    assert len(cd["period"]) == len(cd["fact_amount"])

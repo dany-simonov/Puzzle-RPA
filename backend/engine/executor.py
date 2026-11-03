@@ -408,6 +408,8 @@ class Executor:
             controls["granularity"] = cmd.granularity
         if cmd.view:
             controls["view"] = cmd.view
+        if hasattr(cmd, "zoom_range"):
+            controls["zoom_range"] = cmd.zoom_range
         session.commit(s.edit(controls=controls), "Изменены фильтры и переключатели")
         events.append({"type": "dashboard", "action": "controls"})
 

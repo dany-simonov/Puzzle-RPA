@@ -1,7 +1,7 @@
 from backend.engine import builtins
 from backend.engine.registry import DIMS, MEASURES
 
-SLICE_ORDER = ["region", "outlet", "product", "category", "client", "segment", "reason", "city", "outlet_type"]
+SLICE_ORDER = ["region", "outlet", "product", "category", "client", "segment", "contract", "contract_status", "reason", "city", "outlet_type"]
 
 
 def slice_options(dims) -> list[str]:

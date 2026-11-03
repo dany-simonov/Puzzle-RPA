@@ -1163,19 +1163,34 @@ body {
 .ms-items-list {
   max-height: 200px;
   overflow-y: auto;
+  position: relative;
+}
+.ms-virtual-spacer {
+  width: 100%;
+  position: relative;
+}
+.ms-virtual-rows {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 .ms-item {
+  height: 28px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 0 8px;
   border-radius: 4px;
   font-size: 12px;
   cursor: pointer;
   transition: background 0.1s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ms-item:hover {
   background: var(--primary-light);

@@ -35,24 +35,42 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
     # 1. KPI Cards
     kpis = stats.kpi_snapshot(ws, list(state.kpis), state.controls, state.fetch)
 
-    # 2. Filter Options with Cascades
-    # If region filter is applied, outlets are restricted to those regions
+    # 2. Filter Options with Bidirectional Cascades
     filter_options = {}
     base_frame = ws.base
     for dim in ws.dims:
         if dim == "period":
             unique_vals = sorted(base_frame["period"].unique().to_list())
-            filter_options["period"] = [d.isoformat() for d in unique_vals]
-        elif dim == "outlet" and "region" in filters and filters["region"]:
-            # Cascade: outlet restricted to selected regions
-            sub_outlets = base_frame.filter(pl.col("region").is_in(filters["region"]))["outlet"].unique().to_list()
-            filter_options["outlet"] = sorted(sub_outlets)
+            filter_options["period"] = [d.isoformat() if isinstance(d, date) else str(d) for d in unique_vals]
         else:
-            filter_options[dim] = sorted(base_frame[dim].unique().to_list())
+            # Bidirectional faceted cascading: filter base_frame by all other active dimension filters
+            sub_df = base_frame
+            for other_dim, vals in filters.items():
+                if other_dim != dim and vals and other_dim in sub_df.columns:
+                    if other_dim == "period":
+                        try:
+                            p_dates = [date.fromisoformat(v[:10]) for v in vals]
+                            sub_df = sub_df.filter(pl.col("period").is_in(p_dates))
+                        except Exception:
+                            pass
+                    else:
+                        sub_df = sub_df.filter(pl.col(other_dim).is_in(vals))
+            unique_items = sorted(sub_df[dim].drop_nulls().unique().to_list())
+            filter_options[dim] = unique_items
 
     # 3. Chart Data (Pre-aggregated for instant client rendering)
     chart_payloads = []
     slice_dim = state.controls.get("slice") or presets.default_slice(state.preset or "plan_fact", list(ws.dims))
+    active_metric = state.controls.get("metric")
+    active_view = state.controls.get("view", "abs")
+    zoom_range = state.controls.get("zoom_range")
+    z_from, z_to = None, None
+    if zoom_range and len(zoom_range) == 2:
+        try:
+            z_from = date.fromisoformat(str(zoom_range[0])[:10])
+            z_to = date.fromisoformat(str(zoom_range[1])[:10])
+        except Exception:
+            pass
     
     for c in state.charts:
         slot = c.get("slot")
@@ -60,10 +78,20 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         title = c.get("title", f"График {slot}")
         raw_dim = c.get("dim")
         dim = slice_dim if raw_dim == "$slice" else raw_dim
-        metrics = c.get("metrics") or ["fact_amount"]
+        metrics = list(c.get("metrics") or ["fact_amount"])
         top_n = c.get("top_n")
         sort_by = c.get("sort_by")
         sort_dir = c.get("sort_dir", "desc")
+
+        # Metric Switcher: override metric if selected
+        if active_metric and active_metric != "default" and active_metric in ws.known():
+            if c.get("follow_metric", True):
+                metrics = [active_metric]
+                if slot == 2:
+                    title = f"Структура ({ws.label(active_metric)})"
+                elif slot == 3:
+                    title = f"ТОП по показателю «{ws.label(active_metric)}»"
+                    sort_by = active_metric
 
         if not dim or dim not in df_filtered.columns:
             dim = "period" if "period" in df_filtered.columns else df_filtered.columns[0]
@@ -71,6 +99,10 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         granularity = state.controls.get("granularity", "month")
         target_df = df_filtered
         group_col = dim
+
+        # Synchronous Zoom: if zoom range is active, Charts 2 and 3 re-aggregate over the zoomed range
+        if slot in (2, 3) and z_from and z_to and "period" in target_df.columns:
+            target_df = target_df.filter((pl.col("period") >= z_from) & (pl.col("period") <= z_to))
 
         # If chart is scoped to the latest period only (e.g. structure donut by default)
         if c.get("last_period") and "period" in target_df.columns:
@@ -184,7 +216,27 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
                 if m in chart_df.columns:
                     series_data[m] = [None if v is None else round(float(v), 2) for v in chart_df[m].to_list()]
 
-            # Adjust title for granularity if relevant
+            # View Switcher transformations: 'pct' (shares %) and 'dynamics' (change %)
+            if active_view == "pct":
+                for m in metrics:
+                    if m in series_data:
+                        tot = sum(abs(v) for v in series_data[m] if v is not None)
+                        if tot > 0:
+                            series_data[m] = [None if v is None else round((v / tot) * 100, 1) for v in series_data[m]]
+            elif active_view == "dynamics" and dim in ("period", "quarter_label", "year_label"):
+                for m in metrics:
+                    if m in series_data:
+                        vals = series_data[m]
+                        dyn = [None]
+                        for i in range(1, len(vals)):
+                            prev, cur = vals[i - 1], vals[i]
+                            if prev is not None and cur is not None and prev != 0:
+                                dyn.append(round(((cur - prev) / abs(prev)) * 100, 1))
+                            else:
+                                dyn.append(None)
+                        series_data[m] = dyn
+
+            # Adjust title for granularity and view if relevant
             chart_title = title
             if c.get("last_period") is False and "последн" in chart_title.lower():
                 chart_title = chart_title.replace("за последний период", "за весь период").replace("за последний актуальный период", "за весь период")
@@ -196,6 +248,11 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
                     chart_title = chart_title.replace("по периодам", "по кварталам").replace("по месяцам", "по кварталам")
                 elif granularity == "year":
                     chart_title = chart_title.replace("по периодам", "по годам").replace("по месяцам", "по годам")
+
+            if active_view == "pct" and "%" not in chart_title:
+                chart_title += " (в %)"
+            elif active_view == "dynamics" and "динамика" not in chart_title.lower():
+                chart_title += " (динамика %)"
 
             chart_payloads.append({
                 "slot": slot,
@@ -251,6 +308,18 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         )
         narrative_text = stats.hydrate(state.summary_template, var_values)
 
+    # 6. Columnar data dictionary for zero-latency client compute
+    columns_data = {}
+    if df_filtered.height > 0:
+        for col in df_filtered.columns:
+            s_col = df_filtered[col]
+            if s_col.dtype == pl.Date:
+                columns_data[col] = [v.isoformat() if v else None for v in s_col.to_list()]
+            elif s_col.dtype.is_numeric():
+                columns_data[col] = [round(float(v), 2) if v is not None else None for v in s_col.to_list()]
+            else:
+                columns_data[col] = [str(v) if v is not None else None for v in s_col.to_list()]
+
     return {
         "has_data": True,
         "has_dashboard": state.has_dashboard,
@@ -266,4 +335,5 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         "filter_options": filter_options,
         "table_preview": table_preview,
         "narrative": narrative_text,
+        "columns_data": columns_data,
     }

@@ -40,6 +40,8 @@
   const btnClearFilters = document.getElementById('btn-clear-filters');
   const sliceSwitchers = document.getElementById('slice-switchers');
   const granularitySwitchers = document.getElementById('granularity-switchers');
+  const metricSwitchers = document.getElementById('metric-switchers');
+  const viewSwitchers = document.getElementById('view-switchers');
 
   // Modals & Export
   const btnOpenTech = document.getElementById('btn-open-tech');
@@ -173,6 +175,9 @@
     // Clear all filters
     btnClearFilters.addEventListener('click', async () => {
       activeFilters = { region: [], outlet: [], product: [] };
+      if (typeof ClientDataEngine !== 'undefined') {
+        ClientDataEngine.applyInstantKPIs(activeFilters);
+      }
       await updateControls({ clear_filters: ['*'] });
     });
 
@@ -186,6 +191,18 @@
       });
     });
 
+    // Metric Switchers (Pills)
+    if (metricSwitchers) {
+      metricSwitchers.querySelectorAll('.pill').forEach((pill) => {
+        pill.addEventListener('click', async () => {
+          metricSwitchers.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
+          pill.classList.add('active');
+          const metric = pill.getAttribute('data-metric');
+          await updateControls({ metric: metric });
+        });
+      });
+    }
+
     // Granularity Switchers
     granularitySwitchers.querySelectorAll('.pill').forEach((pill) => {
       pill.addEventListener('click', async () => {
@@ -195,6 +212,18 @@
         await updateControls({ granularity: gran });
       });
     });
+
+    // View Switchers (Pills)
+    if (viewSwitchers) {
+      viewSwitchers.querySelectorAll('.pill').forEach((pill) => {
+        pill.addEventListener('click', async () => {
+          viewSwitchers.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
+          pill.classList.add('active');
+          const view = pill.getAttribute('data-view');
+          await updateControls({ view: view });
+        });
+      });
+    }
 
     // Chart Snapshot as PNG Button (1-click export)
     document.querySelectorAll('[data-snapshot]').forEach((btn) => {
@@ -450,6 +479,9 @@
   // ================= State & Visual Rendering =================
   function renderState(state) {
     currentState = state;
+    if (typeof ClientDataEngine !== 'undefined') {
+      ClientDataEngine.init(state);
+    }
 
     // Update Undo / Redo buttons
     btnUndo.disabled = !state.history || state.history.length <= 1;
@@ -529,7 +561,82 @@
     });
   }
 
-  // ================= Searchable Multi-Select UI =================
+  // ================= Client-Side In-Memory Engine (<10ms instant response) =================
+  const ClientDataEngine = {
+    data: null,
+    init(state) {
+      if (state && state.columns_data) {
+        this.data = state.columns_data;
+      }
+    },
+    compute(filters) {
+      if (!this.data || !this.data.period) return null;
+      const n = this.data.period.length;
+      let totalPlan = 0, totalFact = 0, totalDisc = 0;
+      const activeOutlets = new Set(), activeClients = new Set();
+
+      const regFilter = filters.region && filters.region.length > 0 ? new Set(filters.region) : null;
+      const outFilter = filters.outlet && filters.outlet.length > 0 ? new Set(filters.outlet) : null;
+      const prdFilter = filters.product && filters.product.length > 0 ? new Set(filters.product) : null;
+
+      for (let i = 0; i < n; i++) {
+        if (regFilter && !regFilter.has(this.data.region[i])) continue;
+        if (outFilter && !outFilter.has(this.data.outlet[i])) continue;
+        if (prdFilter && !prdFilter.has(this.data.product[i])) continue;
+
+        const p = this.data.plan_amount ? (this.data.plan_amount[i] || 0) : 0;
+        const f = this.data.fact_amount ? (this.data.fact_amount[i] || 0) : 0;
+        const d = this.data.discount_amount ? (this.data.discount_amount[i] || 0) : 0;
+
+        totalPlan += p;
+        totalFact += f;
+        totalDisc += d;
+        if (this.data.outlet && f > 0) activeOutlets.add(this.data.outlet[i]);
+        if (this.data.client && f > 0) activeClients.add(this.data.client[i]);
+      }
+
+      const execPct = totalPlan > 0 ? (totalFact / totalPlan) * 100 : null;
+      const diffAbs = totalFact - totalPlan;
+      return {
+        totalPlan, totalFact, totalDisc, execPct, diffAbs,
+        outletsCount: activeOutlets.size, clientsCount: activeClients.size,
+      };
+    },
+    applyInstantKPIs(filters) {
+      const res = this.compute(filters);
+      if (!res) return;
+      document.querySelectorAll('.kpi-card').forEach((card) => {
+        const lbl = card.querySelector('.kpi-card-label')?.innerText?.toLowerCase() || '';
+        const valEl = card.querySelector('.kpi-card-value');
+        if (!valEl) return;
+        if (lbl.includes('план') && !lbl.includes('выполнен') && !lbl.includes('отклонен')) {
+          valEl.innerText = Math.round(res.totalPlan).toLocaleString('ru-RU') + ' ₽';
+        } else if (lbl.includes('факт')) {
+          valEl.innerText = Math.round(res.totalFact).toLocaleString('ru-RU') + ' ₽';
+        } else if (lbl.includes('выполнение')) {
+          valEl.innerText = res.execPct !== null ? res.execPct.toFixed(1) + '%' : 'н/д';
+          const tag = card.querySelector('.kpi-status-tag');
+          if (tag && res.execPct !== null) {
+            tag.className = `kpi-status-tag ${res.execPct >= 100 ? 'status-green' : (res.execPct >= 90 ? 'status-amber' : 'status-red')}`;
+            tag.innerText = res.execPct >= 100 ? '● Выполнен' : '● Отставание';
+          }
+        } else if (lbl.includes('отклонение')) {
+          const sign = res.diffAbs > 0 ? '+' : '';
+          valEl.innerText = sign + Math.round(res.diffAbs).toLocaleString('ru-RU') + ' ₽';
+          const tag = card.querySelector('.kpi-status-tag');
+          if (tag) {
+            tag.className = `kpi-status-tag ${res.diffAbs >= 0 ? 'status-green' : 'status-red'}`;
+          }
+        } else if (lbl.includes('точки') || lbl.includes('активные точки')) {
+          valEl.innerText = res.outletsCount.toLocaleString('ru-RU');
+        } else if (lbl.includes('клиенты') || lbl.includes('активные клиенты')) {
+          valEl.innerText = res.clientsCount.toLocaleString('ru-RU');
+        }
+      });
+    },
+  };
+
+  // ================= Searchable Multi-Select UI (Virtualized + 120ms Debounce) =================
   function renderFilters(options, selected) {
     setupMultiSelect('region', options.region || [], selected.region || [], 'Все регионы');
     setupMultiSelect('outlet', options.outlet || [], selected.outlet || [], 'Все торговые точки');
@@ -558,64 +665,92 @@
       labelEl.title = selectedValues.join(', ');
     }
 
-    // 2. Populate Checkbox Items
     const selSet = new Set(selectedValues);
-    if (!allValues || allValues.length === 0) {
-      itemsContainer.innerHTML = '<div style="padding:10px 12px;font-size:12px;color:var(--text-muted);">Нет доступных значений</div>';
-    } else {
-      itemsContainer.innerHTML = allValues
-        .map((val) => {
-          const isChecked = selSet.has(val);
-          return `
-            <label class="ms-item" data-val="${escapeHtml(val)}">
-              <input type="checkbox" class="ms-checkbox" value="${escapeHtml(val)}" ${isChecked ? 'checked' : ''} />
-              <span>${escapeHtml(val)}</span>
-            </label>
-          `;
-        })
-        .join('');
+    let currentFiltered = allValues ? [...allValues] : [];
+    const itemHeight = 28;
+    const visibleCount = 14;
+
+    function renderVirtualWindow() {
+      if (!currentFiltered || currentFiltered.length === 0) {
+        itemsContainer.innerHTML = '<div style="padding:10px 12px;font-size:12px;color:var(--text-muted);">Нет доступных значений</div>';
+        return;
+      }
+      const totalHeight = currentFiltered.length * itemHeight;
+      const scrollTop = itemsContainer.scrollTop || 0;
+      const startIndex = Math.max(0, Math.floor(scrollTop / itemHeight) - 2);
+      const endIndex = Math.min(currentFiltered.length, startIndex + visibleCount);
+      const offsetY = startIndex * itemHeight;
+
+      const visibleSlice = currentFiltered.slice(startIndex, endIndex);
+      const rowsHtml = visibleSlice.map((val) => {
+        const isChecked = selSet.has(val);
+        return `
+          <label class="ms-item" data-val="${escapeHtml(val)}">
+            <input type="checkbox" class="ms-checkbox" value="${escapeHtml(val)}" ${isChecked ? 'checked' : ''} />
+            <span title="${escapeHtml(val)}">${escapeHtml(val)}</span>
+          </label>
+        `;
+      }).join('');
+
+      itemsContainer.innerHTML = `
+        <div class="ms-virtual-spacer" style="height:${totalHeight}px;">
+          <div class="ms-virtual-rows" style="transform:translateY(${offsetY}px);">
+            ${rowsHtml}
+          </div>
+        </div>
+      `;
+
+      itemsContainer.querySelectorAll('.ms-checkbox').forEach((chk) => {
+        chk.onchange = (e) => {
+          e.stopPropagation();
+          const val = chk.value;
+          if (chk.checked) selSet.add(val);
+          else selSet.delete(val);
+          activeFilters[dim] = Array.from(selSet);
+          // Instant 0ms KPI update on client
+          ClientDataEngine.applyInstantKPIs(activeFilters);
+          updateControls({ filters: activeFilters });
+        };
+      });
     }
 
-    // 3. Bind Checkbox Toggles
-    itemsContainer.querySelectorAll('.ms-checkbox').forEach((chk) => {
-      chk.onchange = (e) => {
-        e.stopPropagation();
-        const val = chk.value;
-        let cur = activeFilters[dim] ? [...activeFilters[dim]] : [];
-        if (chk.checked) {
-          if (!cur.includes(val)) cur.push(val);
-        } else {
-          cur = cur.filter((x) => x !== val);
-        }
-        activeFilters[dim] = cur;
-        updateControls({ filters: activeFilters });
-      };
-    });
+    itemsContainer.onscroll = () => {
+      requestAnimationFrame(renderVirtualWindow);
+    };
 
-    // 4. Live Search Input Filtering
+    renderVirtualWindow();
+
+    // 4. Live Search with 120ms Debounce
     if (searchInput) {
       searchInput.value = '';
+      let debounceTimer = null;
       searchInput.oninput = () => {
-        const q = searchInput.value.trim().toLowerCase();
-        itemsContainer.querySelectorAll('.ms-item').forEach((item) => {
-          const val = (item.getAttribute('data-val') || '').toLowerCase();
-          item.style.display = val.includes(q) ? 'flex' : 'none';
-        });
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          const q = searchInput.value.trim().toLowerCase();
+          currentFiltered = allValues.filter((v) => String(v).toLowerCase().includes(q));
+          itemsContainer.scrollTop = 0;
+          renderVirtualWindow();
+        }, 120);
       };
     }
 
-    // 5. Quick Actions: Select All / Clear All
+    // 5. Quick Actions
     if (btnSelectAll) {
       btnSelectAll.onclick = (e) => {
         e.stopPropagation();
-        activeFilters[dim] = [...allValues];
+        currentFiltered.forEach((v) => selSet.add(v));
+        activeFilters[dim] = Array.from(selSet);
+        ClientDataEngine.applyInstantKPIs(activeFilters);
         updateControls({ filters: activeFilters });
       };
     }
     if (btnClearAll) {
       btnClearAll.onclick = (e) => {
         e.stopPropagation();
-        activeFilters[dim] = [];
+        currentFiltered.forEach((v) => selSet.delete(v));
+        activeFilters[dim] = Array.from(selSet);
+        ClientDataEngine.applyInstantKPIs(activeFilters);
         updateControls({ filters: activeFilters });
       };
     }
@@ -630,6 +765,18 @@
     if (ctrl.granularity) {
       granularitySwitchers.querySelectorAll('.pill').forEach((p) => {
         p.classList.toggle('active', p.getAttribute('data-gran') === ctrl.granularity);
+      });
+    }
+    if (metricSwitchers) {
+      const activeM = ctrl.metric || 'default';
+      metricSwitchers.querySelectorAll('.pill').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-metric') === activeM);
+      });
+    }
+    if (viewSwitchers) {
+      const activeV = ctrl.view || 'abs';
+      viewSwitchers.querySelectorAll('.pill').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-view') === activeV);
       });
     }
   }
@@ -797,9 +944,10 @@
         responsive: true,
         displayModeBar: false,
       }).then(() => {
-        // Synchronized Zoom between Chart 1 and Chart 4
+        // Synchronized Zoom: Chart 1, Chart 4 axis + re-aggregating Chart 2 & 3
         if (slot === 1) {
           let syncing = false;
+          let zoomDebounce = null;
           targetDiv.on('plotly_relayout', (eventdata) => {
             if (syncing) return;
             const target4 = document.getElementById('chart-slot-4');
@@ -814,6 +962,21 @@
                 update['xaxis.autorange'] = eventdata['xaxis.autorange'];
               }
               Plotly.relayout(target4, update).finally(() => { syncing = false; });
+            }
+
+            // Synchronize Charts 2 & 3: re-aggregate structure & top ranking over zoomed slice
+            if (eventdata['xaxis.range[0]'] !== undefined && eventdata['xaxis.range[1]'] !== undefined) {
+              clearTimeout(zoomDebounce);
+              zoomDebounce = setTimeout(() => {
+                const r0 = String(eventdata['xaxis.range[0]']).substring(0, 10);
+                const r1 = String(eventdata['xaxis.range[1]']).substring(0, 10);
+                updateControls({ zoom_range: [r0, r1] });
+              }, 250);
+            } else if (eventdata['xaxis.autorange'] !== undefined) {
+              clearTimeout(zoomDebounce);
+              zoomDebounce = setTimeout(() => {
+                updateControls({ zoom_range: null });
+              }, 150);
             }
           });
         }

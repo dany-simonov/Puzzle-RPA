@@ -1,4 +1,4 @@
-﻿from dataclasses import dataclass, field
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,9 @@ DIMS = {
     "category": Dim("category", "Категория", plan_expr="p.category", fact_expr="p.category", disc_expr="p.category", synonyms=("группа товаров",)),
     "client": Dim("client", "Клиент", fact_expr="c.client_name", disc_expr="c.client_name", synonyms=("контрагент", "покупатель")),
     "segment": Dim("segment", "Сегмент клиента", fact_expr="c.segment", disc_expr="c.segment"),
+    "contract": Dim("contract", "Договор", fact_expr="cnt.contract_number", disc_expr="cnt.contract_number", synonyms=("номер договора", "контракт", "договоры")),
+    "contract_status": Dim("contract_status", "Статус договора", fact_expr="cnt.status", disc_expr="cnt.status", synonyms=("статус контракта", "состояние договора")),
+    "payment_terms": Dim("payment_terms", "Условия оплаты", fact_expr="CAST(cnt.payment_terms_days AS VARCHAR)", disc_expr="CAST(cnt.payment_terms_days AS VARCHAR)", synonyms=("отсрочка", "срок оплаты")),
     "reason": Dim("reason", "Причина скидки", disc_expr="d.reason", synonyms=("причина",)),
 }
 
@@ -62,7 +65,8 @@ STREAMS = {
         "JOIN outlets o ON o.outlet_id = s.outlet_id "
         "JOIN regions r ON r.region_id = o.region_id "
         "JOIN products p ON p.product_id = s.product_id "
-        "JOIN clients c ON c.client_id = s.client_id"
+        "JOIN clients c ON c.client_id = s.client_id "
+        "LEFT JOIN contracts cnt ON cnt.contract_id = s.contract_id"
     ),
     "disc": (
         "discounts d "
@@ -70,7 +74,8 @@ STREAMS = {
         "JOIN outlets o ON o.outlet_id = s.outlet_id "
         "JOIN regions r ON r.region_id = o.region_id "
         "JOIN products p ON p.product_id = s.product_id "
-        "JOIN clients c ON c.client_id = d.client_id"
+        "JOIN clients c ON c.client_id = d.client_id "
+        "LEFT JOIN contracts cnt ON cnt.contract_id = s.contract_id"
     ),
 }
 
@@ -96,6 +101,9 @@ DIM_SOURCES = {
     "category": ("products", "category"),
     "client": ("clients", "client_name"),
     "segment": ("clients", "segment"),
+    "contract": ("contracts", "contract_number"),
+    "contract_status": ("contracts", "status"),
+    "payment_terms": ("contracts", "payment_terms_days"),
     "reason": ("discounts", "reason"),
 }
 

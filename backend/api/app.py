@@ -56,6 +56,7 @@ class ControlsUpdateRequest(BaseModel):
     metric: Optional[str] = None
     granularity: Optional[str] = None
     view: Optional[str] = None
+    zoom_range: Optional[list[Any]] = None
 
 
 class RenameRequest(BaseModel):
@@ -134,6 +135,7 @@ async def update_controls_endpoint(sid: str, req: ControlsUpdateRequest):
         metric=req.metric,
         granularity=req.granularity, # type: ignore
         view=req.view, # type: ignore
+        zoom_range=req.zoom_range,
     )
     plan = m.Plan(commands=[cmd])
     events = executor.run(session, plan, user_text="Обновление фильтров")

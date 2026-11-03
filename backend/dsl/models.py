@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -90,6 +90,7 @@ class ConfigureControls(Base):
     metric: Optional[str] = None
     granularity: Optional[Literal["month", "quarter", "year"]] = None
     view: Optional[Literal["abs", "pct", "dynamics"]] = None
+    zoom_range: Optional[list[Any]] = None
 
 
 class ClarifyIntent(Base):
