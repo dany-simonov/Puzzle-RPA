@@ -1,4 +1,4 @@
-﻿import threading
+import threading
 from pathlib import Path
 
 import duckdb
@@ -40,18 +40,18 @@ class DataSource:
         self._dicts: dict[str, list[str]] = {}
 
     def query(self, sql: str, params: list | None = None, timeout: float = config.DB_TIMEOUT_SEC) -> pl.DataFrame:
-        cur = self.con.cursor()
         timed_out = False
 
         def on_timeout():
             nonlocal timed_out
             timed_out = True
-            cur.interrupt()
+            self.con.interrupt()
 
         timer = threading.Timer(timeout, on_timeout)
         timer.start()
         try:
-            return pl.from_arrow(cur.sql(sql, params=params or None).to_arrow_table())
+            with self._lock:
+                return pl.from_arrow(self.con.sql(sql, params=params or None).to_arrow_table())
         except duckdb.InterruptException:
             raise QueryTimeout(f"ERR_TIMEOUT_EXCEEDED: запрос к БД прерван через {timeout} c")
         except Exception:
@@ -60,7 +60,6 @@ class DataSource:
             raise
         finally:
             timer.cancel()
-            cur.close()
 
     def values(self, dim: str) -> list[str]:
         if dim not in self._dicts:
@@ -74,3 +73,32 @@ class DataSource:
 
     def min_fact_month(self):
         return self.query("SELECT CAST(date_trunc('month', min(sale_date)) AS DATE) AS m FROM sales")["m"][0]
+
+    def register_uploaded_table(self, table_name: str, csv_path: Path) -> dict:
+        with self._lock:
+            self.con.sql(
+                f"CREATE OR REPLACE TEMP TABLE {table_name} AS SELECT * FROM "
+                f"read_csv_auto('{csv_path.as_posix()}', header=true)"
+            )
+            cols_info = self.con.sql(f"PRAGMA table_info('{table_name}')").fetchall()
+            row_count = self.con.sql(f"SELECT COUNT(*) FROM {table_name}").fetchall()[0][0]
+
+            col_list = [{"name": c[1], "type": str(c[2])} for c in cols_info]
+            ALLOWED_TABLES[table_name] = {c[1] for c in cols_info}
+
+            return {
+                "table_name": table_name,
+                "columns": col_list,
+                "row_count": row_count,
+            }
+
+    def list_tables(self) -> list[dict]:
+        with self._lock:
+            tables = self.con.sql("SELECT table_name FROM duckdb_tables()").fetchall()
+            res = []
+            for t in tables:
+                t_name = t[0]
+                cols = list(ALLOWED_TABLES.get(t_name, []))
+                res.append({"name": t_name, "columns": sorted(cols)})
+            return res
+

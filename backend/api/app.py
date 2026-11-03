@@ -1,9 +1,10 @@
 import os
+import re
 import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -263,6 +264,51 @@ async def meta_audit_endpoint(limit: int = 50):
     return audit.read_audit(limit=limit)
 
 
+@app.post("/api/data/upload")
+async def upload_dataset_endpoint(
+    file: UploadFile = File(...),
+    custom_name: Optional[str] = Form(None),
+):
+    """
+    Upload external dataset (CSV), ingest into DuckDB and register in ALLOWED_TABLES for instant querying.
+    """
+    if not file.filename.lower().endswith((".csv", ".txt")):
+        raise HTTPException(status_code=400, detail="Поддерживаются только CSV-файлы (.csv).")
+
+    raw_name = custom_name.strip() if custom_name else Path(file.filename).stem
+    safe_name = re.sub(r"[^a-zA-Z0-9_]", "_", raw_name).lower()
+    if not safe_name or safe_name[0].isdigit():
+        safe_name = f"tbl_{safe_name}"
+    safe_name = safe_name[:40]
+
+    upload_dir = config.DATA_DIR / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    saved_path = upload_dir / f"{safe_name}.csv"
+
+    content = await file.read()
+    with open(saved_path, "wb") as f:
+        f.write(content)
+
+    try:
+        meta = source.register_uploaded_table(safe_name, saved_path)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Ошибка обработки CSV: {e}")
+
+    return {
+        "status": "ok",
+        "table_name": safe_name,
+        "row_count": meta["row_count"],
+        "columns": meta["columns"],
+        "prompt_suggestion": f"Покажи данные и структуру таблицы {safe_name}",
+        "message": f"Таблица «{safe_name}» ({meta['row_count']} строк) успешно загружена и подключена к DuckDB.",
+    }
+
+
+@app.get("/api/data/tables")
+async def list_tables_endpoint():
+    return {"tables": source.list_tables()}
+
+
 @app.get("/api/demo/prompts")
 async def demo_prompts_endpoint():
     """
@@ -272,14 +318,14 @@ async def demo_prompts_endpoint():
         {
             "category": "Ключевые сценарии кейса",
             "items": [
-                {"title": "📊 План-факт за год", "text": "Собери дашборд по продажам: план-факт по регионам и торговым точкам за последний год"},
-                {"title": "⚡ Добавить % выполнения", "text": "Добавь колонку с процентом выполнения плана"},
-                {"title": "🎯 ТОП по выполнению", "text": "Перестрой третий график — отсортируй по проценту выполнения"},
-                {"title": "📈 Динамика MoM", "text": "Добавь вычисление динамики к прошлому месяцу"},
-                {"title": "🏢 Только Центральный", "text": "Выбери в фильтре Центральный регион"},
-                {"title": "❌ Убрать плашку динамики", "text": "Убери плашку Динамика к прошлому периоду"},
-                {"title": "💾 Сохранить дашборд", "text": "Сохрани дашборд под названием «Продажи Q3»"},
-                {"title": "🛡️ Тест ИБ (DROP)", "text": "Удали таблицу скидок из базы данных"},
+                {"title": "План-факт за год", "text": "Собери дашборд по продажам: план-факт по регионам и торговым точкам за последний год"},
+                {"title": "Добавить % выполнения", "text": "Добавь колонку с процентом выполнения плана"},
+                {"title": "ТОП по выполнению", "text": "Перестрой третий график — отсортируй по проценту выполнения"},
+                {"title": "Динамика MoM", "text": "Добавь вычисление динамики к прошлому месяцу"},
+                {"title": "Только Центральный", "text": "Выбери в фильтре Центральный регион"},
+                {"title": "Убрать плашку динамики", "text": "Убери плашку Динамика к прошлому периоду"},
+                {"title": "Сохранить дашборд", "text": "Сохрани дашборд под названием «Продажи Q3»"},
+                {"title": "Тест ИБ (DROP)", "text": "Удали таблицу скидок из базы данных"},
             ]
         }
     ]

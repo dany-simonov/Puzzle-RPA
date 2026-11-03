@@ -118,3 +118,45 @@ def test_columns_data_client_compute_payload(client):
     assert "region" in cd
     assert "fact_amount" in cd
     assert len(cd["period"]) == len(cd["fact_amount"])
+
+
+def test_upload_dataset(client):
+    csv_content = "partner,volume\nAlpha,150\nBeta,250\nGamma,350\n"
+    res = client.post(
+        "/api/data/upload",
+        files={"file": ("partners.csv", csv_content.encode("utf-8"), "text/csv")},
+        data={"custom_name": "custom_partners"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert data["table_name"] == "custom_partners"
+    assert data["row_count"] == 3
+    assert any(c["name"] == "partner" for c in data["columns"])
+
+    # Verify table list
+    res_t = client.get("/api/data/tables")
+    assert res_t.status_code == 200
+    tables = [t["name"] for t in res_t.json()["tables"]]
+    assert "custom_partners" in tables
+
+
+def test_filter_select_all_handling(client):
+    sid = "test_select_all_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд план-факт продаж по регионам за последний год",
+    })
+    assert res.status_code == 200
+    state = res.json()["state"]
+    all_outlets = state["filter_options"]["outlet"]
+    assert len(all_outlets) > 0
+
+    # Test selecting all outlets (cleared filter means all included in backend)
+    res_all = client.post(f"/api/session/{sid}/controls", json={
+        "filters": {"outlet": []},
+    })
+    assert res_all.status_code == 200
+    st_all = res_all.json()["state"]
+    assert len(st_all["filter_options"]["outlet"]) == len(all_outlets)
+

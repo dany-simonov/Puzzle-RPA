@@ -6,7 +6,7 @@
   <title>Puzzle RPA — Диалоговая BI-аналитика</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -17,42 +17,23 @@
       <div class="brand">
         <div class="brand-logo" title="Puzzle RPA BI Agent">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2.5C12.6 6 13.8 8.4 17.2 9.2C19.8 9.8 21.5 11 21.5 12C21.5 13 19.8 14.2 17.2 14.8C13.8 15.6 12.6 18 12 21.5C11.4 18 10.2 15.6 6.8 14.8C4.2 14.2 2.5 13 2.5 12C2.5 11 4.2 9.8 6.8 9.2C10.2 8.4 11.4 6 12 2.5Z" fill="#FFFFFF"/>
-            <circle cx="12" cy="12" r="3.2" fill="#93C5FD"/>
+            <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFFFFF"/>
+            <rect x="13" y="3" width="8" height="8" rx="2" fill="#00D2B4"/>
+            <rect x="3" y="13" width="8" height="8" rx="2" fill="#00D2B4"/>
+            <rect x="13" y="13" width="8" height="8" rx="2" fill="#FFFFFF" fill-opacity="0.85"/>
           </svg>
         </div>
         <div class="brand-info">
           <span class="brand-title">Puzzle RPA BI</span>
-          <span class="brand-subtitle">Диалоговый аналитический агент</span>
+          <span class="brand-subtitle">Диалоговая аналитика</span>
         </div>
-      </div>
-      <div class="header-badges">
-        <span class="status-badge badge-engine" id="model-badge">
-          Gemini 3.1 Flash-Lite
-        </span>
       </div>
     </div>
 
     <div class="header-right">
-      <button class="btn btn-secondary" id="btn-open-tech" title="Техническая архитектура и параметры">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Архитектура
-      </button>
-
-      <button class="btn btn-secondary" id="btn-open-dashboards" title="Каталог сохранённых дашбордов">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        Мои дашборды
-        <span class="counter-badge" id="dashboards-count">0</span>
-      </button>
-
-      <button class="btn btn-secondary" id="btn-open-audit" title="Просмотр журнала эшелонированной защиты (4 уровня)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        Аудит ИБ
-      </button>
-
       <div class="dropdown">
         <button class="btn btn-primary" id="btn-export-menu">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Экспорт
         </button>
         <div class="dropdown-content" id="export-dropdown">
@@ -74,8 +55,88 @@
       <button class="btn btn-icon" id="btn-new-chat" title="Новый диалог">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
+
+      <button class="btn btn-icon burger-btn" id="btn-burger-menu" title="Меню сервисов и настроек" aria-label="Открыть меню">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+      </button>
     </div>
   </header>
+
+  <!-- Burger Drawer / Overlay -->
+  <div class="burger-backdrop" id="burger-backdrop"></div>
+  <aside class="burger-drawer" id="burger-drawer" aria-hidden="true">
+    <div class="burger-drawer-header">
+      <div class="burger-drawer-title">Сервисы и настройки</div>
+      <button class="burger-close-btn" id="btn-close-burger" title="Закрыть меню">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="burger-drawer-body">
+      <!-- AI Engine Card -->
+      <div class="burger-card">
+        <div class="burger-card-label">Ядро искусственного интеллекта</div>
+        <div class="burger-model-row">
+          <span class="status-badge badge-engine" id="model-badge">Gemini 3.1 Flash-Lite</span>
+          <span class="burger-status-chip"><span class="dot-live"></span> Активно</span>
+        </div>
+        <div class="burger-card-desc">
+          Движок Polars + Zero Data Leakage (строки данных хранилища не передаются в модель).
+        </div>
+      </div>
+
+      <!-- Navigation Group -->
+      <div class="burger-nav-group">
+        <div class="burger-group-title">Аналитика</div>
+
+        <button class="burger-item" id="btn-burger-dashboards">
+          <div class="burger-item-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </div>
+          <div class="burger-item-text">
+            <span class="burger-item-name">Мои дашборды</span>
+            <span class="burger-item-sub">Каталог сохранённых витрин</span>
+          </div>
+          <span class="counter-badge" id="dashboards-count">0</span>
+        </button>
+
+        <button class="burger-item" id="btn-burger-upload">
+          <div class="burger-item-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="burger-item-text">
+            <span class="burger-item-name">Подключить данные</span>
+            <span class="burger-item-sub">Импорт CSV-файлов в DuckDB</span>
+          </div>
+          <span class="burger-tag-new">CSV</span>
+        </button>
+      </div>
+
+      <div class="burger-nav-group">
+        <div class="burger-group-title">Безопасность и архитектура</div>
+
+        <button class="burger-item" id="btn-burger-audit">
+          <div class="burger-item-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="burger-item-text">
+            <span class="burger-item-name">Аудит безопасности ИБ</span>
+            <span class="burger-item-sub">Журнал эшелонированной защиты</span>
+          </div>
+        </button>
+
+        <button class="burger-item" id="btn-burger-tech">
+          <div class="burger-item-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </div>
+          <div class="burger-item-text">
+            <span class="burger-item-name">Архитектура решения</span>
+            <span class="burger-item-sub">Стек, лимиты, бенчмарки</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </aside>
 
   <!-- Main Split Layout -->
   <main class="app-layout">
@@ -106,10 +167,11 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="4" y="8" width="16" height="12" rx="4"/><circle cx="9" cy="14" r="1.5"/><circle cx="15" cy="14" r="1.5"/></svg>
           </div>
           <div class="msg-content">
-            <p>Здравствуйте! Я диалоговый BI-агент <strong>Puzzle RPA</strong>.</p>
-            <p>Сформулируйте задачу на естественном языке — я выгружу данные, сформирую единую таблицу, выполню расчёты и построю интерактивный дашборд.</p>
+            <p>Здравствуйте! Я аналитический ассистент <strong>Puzzle RPA</strong>.</p>
+            <p>Напишите мне задачу — я выгружу нужные данные, выполню расчёты и соберу для вас интерактивный дашборд.</p>
             <div class="msg-hint">
-              🛡️ <strong>Zero Data Leakage:</strong> я не вижу ячеек базы данных, все вычисления происходят внутри детерминированного ядра Polars.
+              <svg class="hint-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span><strong>Безопасность данных:</strong> строки базы данных не передаются в сторонние нейросети. Все вычисления производятся локально в ядре Polars.</span>
             </div>
           </div>
         </div>
@@ -303,9 +365,9 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-1-title">План-факт по периодам</span>
                 <div class="chart-tools">
-                  <button class="chart-tool-btn" data-snapshot="1" title="Скачать график как PNG">📷</button>
-                  <button class="chart-tool-btn" data-expand="1" title="Развернуть на всю ширину">⤢</button>
-                  <button class="chart-tool-btn" data-remove="1" title="Скрыть график">×</button>
+                  <button class="chart-tool-btn" data-snapshot="1" title="Скачать график как PNG"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+                  <button class="chart-tool-btn" data-expand="1" title="Развернуть на всю ширину"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+                  <button class="chart-tool-btn" data-remove="1" title="Скрыть график"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                 </div>
               </div>
               <div class="chart-plotly" id="chart-slot-1"></div>
@@ -315,9 +377,9 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-2-title">Структура продаж</span>
                 <div class="chart-tools">
-                  <button class="chart-tool-btn" data-snapshot="2" title="Скачать график как PNG">📷</button>
-                  <button class="chart-tool-btn" data-expand="2" title="Развернуть на всю ширину">⤢</button>
-                  <button class="chart-tool-btn" data-remove="2" title="Скрыть график">×</button>
+                  <button class="chart-tool-btn" data-snapshot="2" title="Скачать график как PNG"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+                  <button class="chart-tool-btn" data-expand="2" title="Развернуть на всю ширину"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+                  <button class="chart-tool-btn" data-remove="2" title="Скрыть график"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                 </div>
               </div>
               <div class="chart-plotly" id="chart-slot-2"></div>
@@ -327,9 +389,9 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-3-title">ТОП регионов / точек</span>
                 <div class="chart-tools">
-                  <button class="chart-tool-btn" data-snapshot="3" title="Скачать график как PNG">📷</button>
-                  <button class="chart-tool-btn" data-expand="3" title="Развернуть на всю ширину">⤢</button>
-                  <button class="chart-tool-btn" data-remove="3" title="Скрыть график">×</button>
+                  <button class="chart-tool-btn" data-snapshot="3" title="Скачать график как PNG"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+                  <button class="chart-tool-btn" data-expand="3" title="Развернуть на всю ширину"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+                  <button class="chart-tool-btn" data-remove="3" title="Скрыть график"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                 </div>
               </div>
               <div class="chart-plotly" id="chart-slot-3"></div>
@@ -339,10 +401,10 @@
               <div class="chart-header">
                 <span class="chart-title" id="chart-slot-4-title">Динамика выполнения плана</span>
                 <div class="chart-tools">
-                  <button class="chart-tool-btn" data-toggle-heatmap="4" title="Переключить вид: Линейный тренд / Тепловая матрица">▦</button>
-                  <button class="chart-tool-btn" data-snapshot="4" title="Скачать график как PNG">📷</button>
-                  <button class="chart-tool-btn" data-expand="4" title="Развернуть на всю ширину">⤢</button>
-                  <button class="chart-tool-btn" data-remove="4" title="Скрыть график">×</button>
+                  <button class="chart-tool-btn" data-toggle-heatmap="4" title="Переключить вид: Линейный тренд / Тепловая матрица"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></button>
+                  <button class="chart-tool-btn" data-snapshot="4" title="Скачать график как PNG"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+                  <button class="chart-tool-btn" data-expand="4" title="Развернуть на всю ширину"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+                  <button class="chart-tool-btn" data-remove="4" title="Скрыть график"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                 </div>
               </div>
               <div class="chart-plotly" id="chart-slot-4"></div>
@@ -376,18 +438,20 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <h3>Техническая архитектура и параметры системы</h3>
-        <button class="modal-close" id="btn-close-tech">&times;</button>
+        <button class="modal-close" id="btn-close-tech">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div class="tech-grid">
           <div class="tech-card">
             <div class="tech-card-header">
-              <span class="tech-icon">🛡️</span>
+              <span class="tech-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
               <h4>Парадигма Zero Data Leakage</h4>
             </div>
             <ul class="tech-bullets">
               <li><strong>Изоляция данных:</strong> нейросеть получает только компактную схему метаданных (&lt;1500 токенов). Ни одна коммерческая строка не отправляется в API.</li>
-              <li><strong>Read-Only драйвер:</strong> DuckDB подключен в строго неизменяемом режиме (<code>read_only=True</code>).</li>
+              <li><strong>Драйвер БД:</strong> изоляция запросов с ограничением прав и защитой от перезаписи.</li>
               <li><strong>AST-валидатор sqlglot:</strong> блокирует деструктивные команды (DROP, DELETE, UPDATE, ALTER), скрытые каталоги и декартовы произведения.</li>
               <li><strong>Watchdog тайм-аутов:</strong> автоматическое прерывание зависших операций (&gt;5с база, &gt;3с вычисления).</li>
             </ul>
@@ -395,7 +459,7 @@
 
           <div class="tech-card">
             <div class="tech-card-header">
-              <span class="tech-icon">⚡</span>
+              <span class="tech-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
               <h4>Аналитическое ядро (Вариант С)</h4>
             </div>
             <ul class="tech-bullets">
@@ -408,7 +472,7 @@
 
           <div class="tech-card">
             <div class="tech-card-header">
-              <span class="tech-icon">💾</span>
+              <span class="tech-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span>
               <h4>Персистентность и автономность</h4>
             </div>
             <ul class="tech-bullets">
@@ -427,7 +491,9 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <h3>Сохранённые дашборды</h3>
-        <button class="modal-close" id="btn-close-dashboards">&times;</button>
+        <button class="modal-close" id="btn-close-dashboards">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <div class="search-input-group">
@@ -443,7 +509,9 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <h3>Журнал эшелонированной защиты (Zero Data Leakage)</h3>
-        <button class="modal-close" id="btn-close-audit">&times;</button>
+        <button class="modal-close" id="btn-close-audit">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
         <p class="audit-desc">
@@ -462,6 +530,60 @@
             </thead>
             <tbody id="audit-tbody"></tbody>
           </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: External Data Upload -->
+  <div class="modal" id="modal-upload-data">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div>
+            <h3>Подключение данных (CSV)</h3>
+            <p class="modal-sub">Интеграция сторонних таблиц в DuckDB для мгновенного анализа</p>
+          </div>
+        </div>
+        <button class="modal-close" id="btn-close-upload">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="upload-dropzone" id="upload-dropzone">
+          <input type="file" id="upload-file-input" accept=".csv,.txt" style="display:none;" />
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="upload-icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <div class="upload-drop-title">Выберите CSV-файл или перетащите его сюда</div>
+          <div class="upload-drop-hint">Поддерживаются файлы в кодировке UTF-8 или Windows-1251 (до 100 МБ)</div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-select-file">Обзор файлов</button>
+        </div>
+
+        <div class="upload-selected-file" id="upload-selected-file" style="display:none;">
+          <div class="file-info-row">
+            <span class="file-name" id="upload-file-name">filename.csv</span>
+            <span class="file-size" id="upload-file-size">0 KB</span>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="upload-table-name">Имя таблицы в DuckDB:</label>
+            <input type="text" class="form-input" id="upload-table-name" placeholder="custom_sales" />
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-submit-upload" style="margin-top:14px; width:100%;">
+            Загрузить в систему
+          </button>
+        </div>
+
+        <div class="upload-result-box" id="upload-result-box" style="display:none;">
+          <div class="upload-success-header">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            <span id="upload-success-text">Таблица успешно создана!</span>
+          </div>
+          <div class="upload-meta-grid" id="upload-meta-grid"></div>
+          <button type="button" class="btn btn-primary" id="btn-analyze-uploaded" style="margin-top:14px; width:100%;">
+            Начать анализ в чате
+          </button>
         </div>
       </div>
     </div>

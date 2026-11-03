@@ -43,26 +43,59 @@
   const metricSwitchers = document.getElementById('metric-switchers');
   const viewSwitchers = document.getElementById('view-switchers');
 
+  // Burger Menu Elements
+  const btnBurgerMenu = document.getElementById('btn-burger-menu');
+  const burgerDrawer = document.getElementById('burger-drawer');
+  const burgerBackdrop = document.getElementById('burger-backdrop');
+  const btnCloseBurger = document.getElementById('btn-close-burger');
+
+  const btnBurgerDashboards = document.getElementById('btn-burger-dashboards');
+  const btnBurgerUpload = document.getElementById('btn-burger-upload');
+  const btnBurgerAudit = document.getElementById('btn-burger-audit');
+  const btnBurgerTech = document.getElementById('btn-burger-tech');
+
   // Modals & Export
-  const btnOpenTech = document.getElementById('btn-open-tech');
+  const btnOpenTech = document.getElementById('btn-open-tech') || btnBurgerTech;
   const modalTech = document.getElementById('modal-tech');
   const btnCloseTech = document.getElementById('btn-close-tech');
 
-  const btnOpenDashboards = document.getElementById('btn-open-dashboards');
+  const btnOpenDashboards = document.getElementById('btn-open-dashboards') || btnBurgerDashboards;
   const modalDashboards = document.getElementById('modal-dashboards');
   const btnCloseDashboards = document.getElementById('btn-close-dashboards');
   const dashboardsList = document.getElementById('dashboards-list');
   const dashboardsSearch = document.getElementById('dashboards-search');
   const dashboardsCount = document.getElementById('dashboards-count');
 
-  const btnOpenAudit = document.getElementById('btn-open-audit');
+  const btnOpenAudit = document.getElementById('btn-open-audit') || btnBurgerAudit;
   const modalAudit = document.getElementById('modal-audit');
   const btnCloseAudit = document.getElementById('btn-close-audit');
   const auditTbody = document.getElementById('audit-tbody');
 
+  // Upload Modal Elements
+  const modalUploadData = document.getElementById('modal-upload-data');
+  const btnCloseUpload = document.getElementById('btn-close-upload');
+  const uploadDropzone = document.getElementById('upload-dropzone');
+  const uploadFileInput = document.getElementById('upload-file-input');
+  const btnSelectFile = document.getElementById('btn-select-file');
+  const uploadSelectedFile = document.getElementById('upload-selected-file');
+  const uploadFileName = document.getElementById('upload-file-name');
+  const uploadFileSize = document.getElementById('upload-file-size');
+  const uploadTableName = document.getElementById('upload-table-name');
+  const btnSubmitUpload = document.getElementById('btn-submit-upload');
+  const uploadResultBox = document.getElementById('upload-result-box');
+  const uploadSuccessText = document.getElementById('upload-success-text');
+  const uploadMetaGrid = document.getElementById('upload-meta-grid');
+  const btnAnalyzeUploaded = document.getElementById('btn-analyze-uploaded');
+  let currentUploadedTable = null;
+  let selectedUploadFile = null;
+
   const btnExportMenu = document.getElementById('btn-export-menu');
   const exportDropdown = document.getElementById('export-dropdown');
   const tableRowsBadge = document.getElementById('table-rows-badge');
+
+  // Multi-select selections store
+  const filterSelections = { region: new Set(), outlet: new Set(), product: new Set() };
+  const filterSelectAllActive = { region: false, outlet: false, product: false };
 
   // ================= Init =================
   async function init() {
@@ -136,26 +169,185 @@
       });
     });
 
-    // Modals
-    btnOpenDashboards.addEventListener('click', openDashboardsModal);
-    btnCloseDashboards.addEventListener('click', () => modalDashboards.classList.remove('show'));
+    // Burger Drawer toggle
+    function openBurgerDrawer() {
+      if (burgerDrawer) burgerDrawer.classList.add('open');
+      if (burgerBackdrop) burgerBackdrop.classList.add('show');
+    }
+    function closeBurgerDrawer() {
+      if (burgerDrawer) burgerDrawer.classList.remove('open');
+      if (burgerBackdrop) burgerBackdrop.classList.remove('show');
+    }
+    if (btnBurgerMenu) btnBurgerMenu.addEventListener('click', openBurgerDrawer);
+    if (btnCloseBurger) btnCloseBurger.addEventListener('click', closeBurgerDrawer);
+    if (burgerBackdrop) burgerBackdrop.addEventListener('click', closeBurgerDrawer);
 
-    btnOpenAudit.addEventListener('click', openAuditModal);
-    btnCloseAudit.addEventListener('click', () => modalAudit.classList.remove('show'));
+    if (btnBurgerDashboards) {
+      btnBurgerDashboards.addEventListener('click', () => {
+        closeBurgerDrawer();
+        openDashboardsModal();
+      });
+    }
+    if (btnBurgerUpload) {
+      btnBurgerUpload.addEventListener('click', () => {
+        closeBurgerDrawer();
+        openUploadModal();
+      });
+    }
+    if (btnBurgerAudit) {
+      btnBurgerAudit.addEventListener('click', () => {
+        closeBurgerDrawer();
+        openAuditModal();
+      });
+    }
+    if (btnBurgerTech) {
+      btnBurgerTech.addEventListener('click', () => {
+        closeBurgerDrawer();
+        if (modalTech) modalTech.classList.add('show');
+      });
+    }
+
+    // Modals
+    if (btnOpenDashboards) btnOpenDashboards.addEventListener('click', openDashboardsModal);
+    if (btnCloseDashboards) btnCloseDashboards.addEventListener('click', () => modalDashboards.classList.remove('show'));
+
+    if (btnOpenAudit) btnOpenAudit.addEventListener('click', openAuditModal);
+    if (btnCloseAudit) btnCloseAudit.addEventListener('click', () => modalAudit.classList.remove('show'));
 
     if (btnOpenTech && modalTech) {
       btnOpenTech.addEventListener('click', () => modalTech.classList.add('show'));
+    }
+    if (btnCloseTech && modalTech) {
       btnCloseTech.addEventListener('click', () => modalTech.classList.remove('show'));
+    }
+    if (btnCloseUpload && modalUploadData) {
+      btnCloseUpload.addEventListener('click', () => modalUploadData.classList.remove('show'));
     }
 
     // Close modals when clicking backdrop
-    [modalDashboards, modalAudit, modalTech].forEach((m) => {
+    [modalDashboards, modalAudit, modalTech, modalUploadData].forEach((m) => {
       if (m) {
         m.addEventListener('click', (e) => {
           if (e.target === m) m.classList.remove('show');
         });
       }
     });
+
+    // Upload Data Modal Logic
+    function openUploadModal() {
+      if (!modalUploadData) return;
+      modalUploadData.classList.add('show');
+      selectedUploadFile = null;
+      currentUploadedTable = null;
+      if (uploadFileInput) uploadFileInput.value = '';
+      if (uploadSelectedFile) uploadSelectedFile.style.display = 'none';
+      if (uploadResultBox) uploadResultBox.style.display = 'none';
+      if (uploadDropzone) uploadDropzone.style.display = 'block';
+    }
+
+    function handleFileSelected(file) {
+      if (!file.name.toLowerCase().endsWith('.csv') && !file.name.toLowerCase().endsWith('.txt')) {
+        alert('Пожалуйста, выберите файл в формате CSV.');
+        return;
+      }
+      selectedUploadFile = file;
+      if (uploadFileName) uploadFileName.innerText = file.name;
+      if (uploadFileSize) uploadFileSize.innerText = (file.size / 1024).toFixed(1) + ' KB';
+      const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+      if (uploadTableName) uploadTableName.value = cleanName || 'custom_dataset';
+      if (uploadDropzone) uploadDropzone.style.display = 'none';
+      if (uploadSelectedFile) uploadSelectedFile.style.display = 'block';
+    }
+
+    if (btnSelectFile && uploadFileInput) {
+      btnSelectFile.addEventListener('click', (e) => {
+        e.stopPropagation();
+        uploadFileInput.click();
+      });
+    }
+    if (uploadDropzone && uploadFileInput) {
+      uploadDropzone.addEventListener('click', (e) => {
+        if (e.target !== btnSelectFile) uploadFileInput.click();
+      });
+      uploadDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadDropzone.classList.add('dragover');
+      });
+      uploadDropzone.addEventListener('dragleave', () => {
+        uploadDropzone.classList.remove('dragover');
+      });
+      uploadDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadDropzone.classList.remove('dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleFileSelected(e.dataTransfer.files[0]);
+        }
+      });
+    }
+    if (uploadFileInput) {
+      uploadFileInput.addEventListener('change', () => {
+        if (uploadFileInput.files && uploadFileInput.files.length > 0) {
+          handleFileSelected(uploadFileInput.files[0]);
+        }
+      });
+    }
+
+    if (btnSubmitUpload) {
+      btnSubmitUpload.addEventListener('click', async () => {
+        if (!selectedUploadFile) return;
+        btnSubmitUpload.disabled = true;
+        btnSubmitUpload.innerText = 'Загрузка в DuckDB...';
+        try {
+          const formData = new FormData();
+          formData.append('file', selectedUploadFile);
+          formData.append('custom_name', (uploadTableName ? uploadTableName.value.trim() : ''));
+
+          const res = await fetch('/api/data/upload', {
+            method: 'POST',
+            body: formData,
+          });
+          const data = await res.json();
+          if (!res.ok || data.status !== 'ok') {
+            throw new Error(data.detail || 'Ошибка загрузки');
+          }
+
+          currentUploadedTable = data.table_name;
+          if (uploadSelectedFile) uploadSelectedFile.style.display = 'none';
+          if (uploadResultBox) uploadResultBox.style.display = 'block';
+          if (uploadSuccessText) {
+            uploadSuccessText.innerText = `Таблица «${data.table_name}» (${Number(data.row_count).toLocaleString('ru-RU')} строк) готова к анализу!`;
+          }
+          if (uploadMetaGrid) {
+            uploadMetaGrid.innerHTML = (data.columns || []).map((col) => `
+              <div class="col-pill">
+                <strong>${escapeHtml(col.name)}</strong>
+                <span class="col-type">${escapeHtml(col.type)}</span>
+              </div>
+            `).join('');
+          }
+
+          appendBotMessage(`
+            <div class="msg-hint">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Подключена новая таблица: <strong>«${escapeHtml(data.table_name)}»</strong> (${Number(data.row_count).toLocaleString('ru-RU')} строк, ${data.columns.length} колонок).
+            </div>
+          `);
+        } catch (err) {
+          alert('Ошибка при загрузке данных: ' + err.message);
+        } finally {
+          btnSubmitUpload.disabled = false;
+          btnSubmitUpload.innerText = 'Загрузить в систему';
+        }
+      });
+    }
+
+    if (btnAnalyzeUploaded) {
+      btnAnalyzeUploaded.addEventListener('click', () => {
+        if (!currentUploadedTable) return;
+        if (modalUploadData) modalUploadData.classList.remove('show');
+        sendMessage(`Покажи структуру и данные таблицы ${currentUploadedTable}`);
+      });
+    }
 
     // Close multi-select menus when clicking outside
     document.addEventListener('click', (e) => {
@@ -175,6 +367,12 @@
     // Clear all filters
     btnClearFilters.addEventListener('click', async () => {
       activeFilters = { region: [], outlet: [], product: [] };
+      filterSelections.region.clear();
+      filterSelections.outlet.clear();
+      filterSelections.product.clear();
+      filterSelectAllActive.region = false;
+      filterSelectAllActive.outlet = false;
+      filterSelectAllActive.product = false;
       if (typeof ClientDataEngine !== 'undefined') {
         ClientDataEngine.applyInstantKPIs(activeFilters);
       }
@@ -267,7 +465,9 @@
         const card = document.getElementById(`chart-slot-${slot}-card`);
         if (card) {
           const isFull = card.classList.toggle('full-width');
-          btn.innerText = isFull ? '⤡' : '⤢';
+          btn.innerHTML = isFull
+            ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
+            : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
           btn.title = isFull ? 'Свернуть' : 'Развернуть на всю ширину';
           if (isFull) {
             card.dataset.prevWidth = card.style.width;
@@ -359,7 +559,7 @@
 
     // Append Bot Thinking Placeholder
     const thinkingId = 'thinking_' + Date.now();
-    appendBotMessage('<span class="thinking-spinner">⏳ Анализирую запрос...</span>', thinkingId);
+    appendBotMessage('<span class="thinking-spinner"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="animation:spin 1s linear infinite;display:inline-block;vertical-align:middle;margin-right:6px;"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>Анализирую запрос и выполняю расчёты...</span>', thinkingId);
 
     try {
       const data = await fetchApi('/api/chat', {
@@ -384,7 +584,7 @@
     } catch (err) {
       const thinkingEl = document.getElementById(thinkingId);
       if (thinkingEl) {
-        thinkingEl.innerHTML = `<span style="color:var(--danger)">⚠️ Ошибка: ${err.message}</span>`;
+        thinkingEl.innerHTML = `<span style="color:var(--danger);display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Ошибка: ${escapeHtml(err.message)}</span>`;
       }
     } finally {
       isSending = false;
@@ -449,14 +649,14 @@
         } else if (ev.type === 'security') {
           html += `
             <div class="msg-security-alert">
-              🛡️ <strong>Безопасность (Уровень ${ev.level}):</strong> ${escapeHtml(ev.message)}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <strong>Безопасность (Уровень ${ev.level}):</strong> ${escapeHtml(ev.message)}
               <div style="font-size:10px; margin-top:4px; opacity:0.8;">Правило: ${escapeHtml(ev.rule || ev.code)}</div>
             </div>
           `;
         } else if (ev.type === 'saved') {
-          html += `<div class="msg-hint">💾 Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta.title)}»</strong> (v${ev.meta.version}).</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta.title)}»</strong> (v${ev.meta.version}).</div>`;
         } else if (ev.type === 'calc') {
-          html += `<div class="msg-hint">⚡ Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
         }
       });
     }
@@ -543,12 +743,14 @@
         if (k.id === 'kpi_exec') {
           const val = Number(k.value);
           const cls = val >= 100 ? 'status-green' : (val >= 90 ? 'status-amber' : 'status-red');
-          statusHtml = `<span class="kpi-status-tag ${cls}">${val >= 100 ? '● Выполнен' : '● Отставание'}</span>`;
+          statusHtml = `<span class="kpi-status-tag ${cls}"><span class="kpi-dot"></span>${val >= 100 ? 'Выполнен' : 'Отставание'}</span>`;
         } else if (k.type === 'dynamics') {
           const val = Number(k.value);
           const cls = val >= 0 ? 'status-green' : 'status-red';
-          const arrow = val >= 0 ? '▲ +' : '▼ ';
-          statusHtml = `<span class="kpi-status-tag ${cls}">${arrow}${Math.abs(val).toFixed(1)}%</span>`;
+          const arrowSvg = val >= 0
+            ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:inline-block;vertical-align:middle;margin-right:2px;"><polyline points="18 15 12 9 6 15"/></svg>+'
+            : '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:inline-block;vertical-align:middle;margin-right:2px;"><polyline points="6 9 12 15 18 9"/></svg>';
+          statusHtml = `<span class="kpi-status-tag ${cls}">${arrowSvg}${Math.abs(val).toFixed(1)}%</span>`;
         }
       }
 
@@ -618,7 +820,7 @@
           const tag = card.querySelector('.kpi-status-tag');
           if (tag && res.execPct !== null) {
             tag.className = `kpi-status-tag ${res.execPct >= 100 ? 'status-green' : (res.execPct >= 90 ? 'status-amber' : 'status-red')}`;
-            tag.innerText = res.execPct >= 100 ? '● Выполнен' : '● Отставание';
+            tag.innerHTML = `<span class="kpi-dot"></span>${res.execPct >= 100 ? 'Выполнен' : 'Отставание'}`;
           }
         } else if (lbl.includes('отклонение')) {
           const sign = res.diffAbs > 0 ? '+' : '';
@@ -653,20 +855,43 @@
     const btnSelectAll = box.querySelector('.ms-select-all');
     const btnClearAll = box.querySelector('.ms-clear-all');
 
-    // 1. Update Trigger Button Label
-    if (!selectedValues || selectedValues.length === 0) {
-      labelEl.innerText = defaultLabel;
-      labelEl.title = defaultLabel;
-    } else if (selectedValues.length === 1) {
-      labelEl.innerText = selectedValues[0];
-      labelEl.title = selectedValues[0];
+    // Sync filterSelections with selectedValues from server
+    if (selectedValues && selectedValues.length > 0) {
+      filterSelections[dim] = new Set(selectedValues);
+      filterSelectAllActive[dim] = (allValues.length > 0 && selectedValues.length >= allValues.length);
     } else {
-      labelEl.innerText = `${selectedValues[0]} (+${selectedValues.length - 1})`;
-      labelEl.title = selectedValues.join(', ');
+      if (filterSelectAllActive[dim] && allValues.length > 0) {
+        filterSelections[dim] = new Set(allValues);
+      } else {
+        filterSelections[dim] = new Set();
+        filterSelectAllActive[dim] = false;
+      }
     }
 
-    const selSet = new Set(selectedValues);
+    function updateLabel() {
+      const sz = filterSelections[dim].size;
+      if (sz === 0 || (allValues.length > 0 && sz >= allValues.length)) {
+        labelEl.innerText = defaultLabel;
+        labelEl.title = defaultLabel;
+      } else if (sz === 1) {
+        const firstVal = filterSelections[dim].values().next().value;
+        labelEl.innerText = firstVal;
+        labelEl.title = firstVal;
+      } else {
+        const firstVal = filterSelections[dim].values().next().value;
+        labelEl.innerText = `${firstVal} (+${sz - 1})`;
+        labelEl.title = Array.from(filterSelections[dim]).join(', ');
+      }
+    }
+
+    updateLabel();
+
+    const currentSearch = (searchInput && document.activeElement === searchInput) ? searchInput.value.trim().toLowerCase() : '';
     let currentFiltered = allValues ? [...allValues] : [];
+    if (currentSearch) {
+      currentFiltered = currentFiltered.filter((v) => String(v).toLowerCase().includes(currentSearch));
+    }
+
     const itemHeight = 28;
     const visibleCount = 14;
 
@@ -683,7 +908,7 @@
 
       const visibleSlice = currentFiltered.slice(startIndex, endIndex);
       const rowsHtml = visibleSlice.map((val) => {
-        const isChecked = selSet.has(val);
+        const isChecked = filterSelections[dim].has(val);
         return `
           <label class="ms-item" data-val="${escapeHtml(val)}">
             <input type="checkbox" class="ms-checkbox" value="${escapeHtml(val)}" ${isChecked ? 'checked' : ''} />
@@ -692,6 +917,7 @@
         `;
       }).join('');
 
+      const prevScroll = itemsContainer.scrollTop || 0;
       itemsContainer.innerHTML = `
         <div class="ms-virtual-spacer" style="height:${totalHeight}px;">
           <div class="ms-virtual-rows" style="transform:translateY(${offsetY}px);">
@@ -699,15 +925,20 @@
           </div>
         </div>
       `;
+      itemsContainer.scrollTop = prevScroll;
 
       itemsContainer.querySelectorAll('.ms-checkbox').forEach((chk) => {
         chk.onchange = (e) => {
           e.stopPropagation();
           const val = chk.value;
-          if (chk.checked) selSet.add(val);
-          else selSet.delete(val);
-          activeFilters[dim] = Array.from(selSet);
-          // Instant 0ms KPI update on client
+          if (chk.checked) filterSelections[dim].add(val);
+          else filterSelections[dim].delete(val);
+
+          const isAll = (allValues.length > 0 && filterSelections[dim].size >= allValues.length);
+          filterSelectAllActive[dim] = isAll;
+          updateLabel();
+
+          activeFilters[dim] = (isAll || filterSelections[dim].size === 0) ? [] : Array.from(filterSelections[dim]);
           ClientDataEngine.applyInstantKPIs(activeFilters);
           updateControls({ filters: activeFilters });
         };
@@ -722,7 +953,9 @@
 
     // 4. Live Search with 120ms Debounce
     if (searchInput) {
-      searchInput.value = '';
+      if (document.activeElement !== searchInput) {
+        searchInput.value = '';
+      }
       let debounceTimer = null;
       searchInput.oninput = () => {
         clearTimeout(debounceTimer);
@@ -739,8 +972,16 @@
     if (btnSelectAll) {
       btnSelectAll.onclick = (e) => {
         e.stopPropagation();
-        currentFiltered.forEach((v) => selSet.add(v));
-        activeFilters[dim] = Array.from(selSet);
+        currentFiltered.forEach((v) => filterSelections[dim].add(v));
+        const isAll = (allValues.length > 0 && filterSelections[dim].size >= allValues.length);
+        filterSelectAllActive[dim] = isAll;
+        updateLabel();
+
+        const st = itemsContainer.scrollTop;
+        renderVirtualWindow();
+        itemsContainer.scrollTop = st;
+
+        activeFilters[dim] = isAll ? [] : Array.from(filterSelections[dim]);
         ClientDataEngine.applyInstantKPIs(activeFilters);
         updateControls({ filters: activeFilters });
       };
@@ -748,8 +989,15 @@
     if (btnClearAll) {
       btnClearAll.onclick = (e) => {
         e.stopPropagation();
-        currentFiltered.forEach((v) => selSet.delete(v));
-        activeFilters[dim] = Array.from(selSet);
+        currentFiltered.forEach((v) => filterSelections[dim].delete(v));
+        filterSelectAllActive[dim] = false;
+        updateLabel();
+
+        const st = itemsContainer.scrollTop;
+        renderVirtualWindow();
+        itemsContainer.scrollTop = st;
+
+        activeFilters[dim] = Array.from(filterSelections[dim]);
         ClientDataEngine.applyInstantKPIs(activeFilters);
         updateControls({ filters: activeFilters });
       };
@@ -804,10 +1052,10 @@
         const btnHm = document.querySelector('[data-toggle-heatmap="4"]');
         if (btnHm) {
           if (c.type === 'heatmap') {
-            btnHm.innerText = '📈';
+            btnHm.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`;
             btnHm.title = 'Переключить на линейный график динамики';
           } else {
-            btnHm.innerText = '▦';
+            btnHm.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`;
             btnHm.title = 'Переключить на тепловую матрицу регионов';
           }
         }
@@ -817,7 +1065,8 @@
         margin: { t: 25, r: 25, l: 65, b: 50 },
         paper_bgcolor: 'transparent',
         plot_bgcolor: 'transparent',
-        font: { family: 'Inter, Segoe UI, sans-serif', size: 11, color: '#64748B' },
+        font: { family: 'Manrope, Inter, Segoe UI, sans-serif', size: 11, color: '#64748B' },
+        colorway: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
         hovermode: 'closest',
         barmode: 'group',
         bargap: 0.24,
@@ -876,7 +1125,7 @@
           textinfo: 'label+percent',
           hoverinfo: 'label+value+percent',
           marker: {
-            colors: ['#2563EB', '#38BDF8', '#10B981', '#F59E0B', '#6366F1', '#EC4899', '#CBD5E1'],
+            colors: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
           },
         }];
         layout.showlegend = false;
@@ -891,7 +1140,7 @@
           type: 'bar',
           orientation: 'h',
           marker: {
-            color: '#2563EB',
+            color: '#1A56DB',
             line: { width: 0 },
           },
         }];
@@ -907,7 +1156,7 @@
             y: c.series[k],
             type: 'scatter',
             mode: 'lines+markers',
-            line: { width: 3, color: idx === 0 ? '#2563EB' : '#10B981' },
+            line: { width: 3, color: idx === 0 ? '#1A56DB' : '#00D2B4' },
             marker: { size: 6 },
           });
         });
@@ -928,7 +1177,7 @@
       // 5. Grouped Bar / Standard Bar
       else {
         const keys = Object.keys(c.series || {});
-        const palette = ['#2563EB', '#93C5FD', '#10B981'];
+        const palette = ['#1A56DB', '#94A3B8', '#00D2B4', '#6366F1'];
         keys.forEach((k, idx) => {
           traces.push({
             name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),
@@ -1116,7 +1365,7 @@
           <tr>
             <td colspan="5">
               <div class="audit-empty-state">
-                <div class="audit-shield">🛡️</div>
+                <div class="audit-shield"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
                 <h4>Активных инцидентов не зафиксировано</h4>
                 <p>
                   Все выполненные операции соответствуют эшелонированной политике безопасности <strong>Zero Data Leakage</strong>.
