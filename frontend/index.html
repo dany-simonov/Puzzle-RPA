@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Puzzle RPA — Диалоговая BI-аналитика</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="alternate icon" href="/favicon.ico">
+  <meta name="description" content="Диалоговая BI-аналитика и интерактивная визуализация данных на платформе Puzzle RPA. Zero Data Leakage, Polars DAG Engine, Plotly.js.">
+  <meta name="theme-color" content="#1A56DB">
+  <meta property="og:title" content="Puzzle RPA — Диалоговая BI-аналитика">
+  <meta property="og:description" content="Промышленный BI-агент для мгновенного построения интерактивных дашбордов по текстовым запросам">
+  <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
@@ -259,10 +266,25 @@
         <!-- Empty State -->
         <div class="canvas-empty" id="canvas-empty">
           <div class="empty-graphic">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="3" width="20" height="14" rx="2.5" stroke="#1A56DB" stroke-width="2"/>
+              <line x1="8" y1="21" x2="16" y2="21" stroke="#1A56DB" stroke-width="2" stroke-linecap="round"/>
+              <line x1="12" y1="17" x2="12" y2="21" stroke="#1A56DB" stroke-width="2"/>
+              <path d="M6 8h4m-4 4h8" stroke="#00D2B4" stroke-width="2" stroke-linecap="round"/>
+            </svg>
           </div>
           <h3>Дашборд ещё не сформирован</h3>
-          <p>Напишите запрос в чат слева или нажмите на один из готовых сценариев кейса.</p>
+          <p>Напишите аналитический запрос в чат слева или запустите один из ключевых сценариев в один клик:</p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" onclick="window.sendMessageFromDemo &amp;&amp; window.sendMessageFromDemo('Собери дашборд по продажам: план-факт по регионам и торговым точкам за последний год') || document.querySelector('[data-prompt*=\'план-факт\']')?.click() || (document.getElementById('chat-input').value='Собери дашборд по продажам: план-факт по регионам и торговым точкам за последний год', document.getElementById('chat-form').dispatchEvent(new Event('submit')))">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+              Собрать план-факт за год
+            </button>
+            <button class="btn btn-secondary" onclick="window.sendMessageFromDemo &amp;&amp; window.sendMessageFromDemo('Покажи скидки по клиентам за последний год') || document.querySelector('[data-prompt*=\'скидк\']')?.click() || (document.getElementById('chat-input').value='Покажи скидки по клиентам за последний год', document.getElementById('chat-form').dispatchEvent(new Event('submit')))">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><circle cx="9.5" cy="9.5" r=".5" fill="currentColor"/><circle cx="14.5" cy="14.5" r=".5" fill="currentColor"/></svg>
+              Анализ скидок
+            </button>
+          </div>
         </div>
 
         <!-- Populated Dashboard Canvas -->

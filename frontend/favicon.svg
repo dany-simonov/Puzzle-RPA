@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A56DB"/>
+      <stop offset="100%" stop-color="#00D2B4"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#0F172A" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <!-- Background Rounded Canvas -->
+  <rect width="32" height="32" rx="7.5" fill="url(#bgGrad)"/>
+  
+  <!-- 4 Puzzle Brand Tiles -->
+  <g filter="url(#shadow)">
+    <!-- Top-Left Tile (Pure White) -->
+    <rect x="5.5" y="5.5" width="9.5" height="9.5" rx="2.5" fill="#FFFFFF"/>
+    <!-- Top-Right Tile (Vibrant Cyan) -->
+    <rect x="17" y="5.5" width="9.5" height="9.5" rx="2.5" fill="#00D2B4"/>
+    <!-- Bottom-Left Tile (Vibrant Cyan) -->
+    <rect x="5.5" y="17" width="9.5" height="9.5" rx="2.5" fill="#00D2B4"/>
+    <!-- Bottom-Right Tile (White Accent) -->
+    <rect x="17" y="17" width="9.5" height="9.5" rx="2.5" fill="#FFFFFF" fill-opacity="0.9"/>
+  </g>
+</svg>

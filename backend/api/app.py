@@ -356,3 +356,11 @@ if frontend_dir.exists():
     @app.get("/")
     async def index_page():
         return FileResponse(str(frontend_dir / "index.html"))
+
+    @app.get("/favicon.ico")
+    async def favicon_endpoint():
+        return FileResponse(str(frontend_dir / "favicon.svg"), media_type="image/svg+xml")
+
+    @app.get("/favicon.svg")
+    async def favicon_svg_endpoint():
+        return FileResponse(str(frontend_dir / "favicon.svg"), media_type="image/svg+xml")
