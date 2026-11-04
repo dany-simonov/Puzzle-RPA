@@ -26,8 +26,121 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             reply=f"Удалил расчётную колонку «{target_col}» из таблицы.",
         )
 
-    # List dashboards (BUG-01)
-    if re.search(r"(?:покажи\s+)?(?:мои\s+|сохран[её]нные\s+)?дашборд[ыа]|список\s+дашбордов|мои\s+дашборды", t):
+    # 0. Slot Filling responses (NEW-08)
+    if re.fullmatch(r"за\s+год\s+по\s+регионам", t):
+        return m.Plan(
+            commands=[
+                m.FetchBaseTable(
+                    cmd="FETCH_BASE_TABLE",
+                    dims=["period", "region", "outlet", "product", "contract"],
+                    measures=["plan_amount", "fact_amount"],
+                    period=m.PeriodSpec(kind="last_year", n=12),
+                ),
+                m.BuildDashboard(cmd="BUILD_DASHBOARD", title="План-факт продаж за год (по регионам)"),
+                m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice="region"),
+            ],
+            reply="Построил дашборд план-факта продаж за год в разрезе регионов.",
+            summary_template="План за год {{exec_verb}} на {{kpi_exec_pct}}%: факт {{kpi_fact}} при плане {{kpi_plan}} (отклонение {{kpi_diff_abs}}). Лидер по продажам — {{top_name}} ({{top_value}}). Динамика к прошлому периоду: {{dynamics_word}} {{kpi_dynamics_pct}}.",
+        )
+
+    if re.fullmatch(r"за\s+квартал\s+по\s+точкам", t):
+        return m.Plan(
+            commands=[
+                m.FetchBaseTable(
+                    cmd="FETCH_BASE_TABLE",
+                    dims=["period", "region", "outlet", "product", "contract"],
+                    measures=["plan_amount", "fact_amount"],
+                    period=m.PeriodSpec(kind="last_quarter", n=3),
+                ),
+                m.BuildDashboard(cmd="BUILD_DASHBOARD", title="План-факт продаж за квартал (по торговым точкам)"),
+                m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice="outlet"),
+            ],
+            reply="Построил дашборд план-факта продаж за квартал в разрезе торговых точек.",
+            summary_template="План за квартал {{exec_verb}} на {{kpi_exec_pct}}%: факт {{kpi_fact}} при плане {{kpi_plan}}. Лидер — {{top_name}} ({{top_value}}).",
+        )
+
+    if re.fullmatch(r"за\s+месяц\s+по\s+продуктам", t):
+        return m.Plan(
+            commands=[
+                m.FetchBaseTable(
+                    cmd="FETCH_BASE_TABLE",
+                    dims=["period", "region", "outlet", "product", "contract"],
+                    measures=["plan_amount", "fact_amount"],
+                    period=m.PeriodSpec(kind="last_month", n=1),
+                ),
+                m.BuildDashboard(cmd="BUILD_DASHBOARD", title="План-факт продаж за месяц (по продуктам)"),
+                m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice="product"),
+            ],
+            reply="Построил дашборд план-факта продаж за месяц в разрезе продуктов.",
+            summary_template="План за месяц {{exec_verb}} на {{kpi_exec_pct}}%: факт {{kpi_fact}} при плане {{kpi_plan}}. Лидер — {{top_name}} ({{top_value}}).",
+        )
+
+    # Slot Filling Clarification for underspecified requests (NEW-08)
+    vague_patterns = [
+        r"^покажи\s+продажи$",
+        r"^собери\s+отчет$",
+        r"^собери\s+отчёт$",
+        r"^сделай\s+отчет$",
+        r"^сделай\s+отчёт$",
+        r"^построй\s+дашборд$",
+        r"^собери\s+дашборд$",
+        r"^продажи$",
+        r"^отчет$",
+        r"^отчёт$",
+    ]
+    if any(re.match(pat, t) for pat in vague_patterns):
+        return m.Plan(
+            commands=[
+                m.ClarifyIntent(
+                    cmd="CLARIFY_INTENT",
+                    question="Уточните, за какой период и в каком разрезе построить дашборд?",
+                    options=[
+                        "За год по регионам",
+                        "За квартал по точкам",
+                        "За месяц по продуктам",
+                    ],
+                )
+            ],
+            reply="Уточните, за какой период и в каком разрезе построить дашборд?",
+        )
+
+    # Search dashboard by keyword (NEW-06)
+    if any(w in t for w in ("найди", "поиск")) and "дашборд" in t:
+        m_find = re.search(r"(?:найди|поиск)\s+дашборд[а-я]*(?:\s+(?:про|по|о|на\s+тему))?\s*([^\n\r]+)", t)
+        q = None
+        if m_find and m_find.group(1):
+            q = re.sub(r"^(?:про|по|о)\s+", "", m_find.group(1).strip()).strip("«»\"' ").strip()
+        if not q:
+            q = "скидки" if "скидк" in t else ("продажи" if "продаж" in t else "")
+        return m.Plan(
+            commands=[m.ListDashboards(cmd="LIST_DASHBOARDS", query=q)],
+            reply=f"Ищу сохранённые дашборды по запросу «{q}»...",
+        )
+
+    # Copy dashboard (NEW-05) - must precede general list
+    if any(w in t for w in ("копи", "дубликат", "склонируй")) and "дашборд" in t:
+        m_cp = re.search(r"(?:копи[юя]|дубликат|склонируй)(?:\s+дашборда?)?(?:\s+(?:с\s+названием|как|в))?\s*[«\"']?([^«\"']+)?[»\"']?$", user_text.strip(), re.IGNORECASE)
+        new_name = None
+        if m_cp and m_cp.group(1):
+            cl = m_cp.group(1).strip("«»\"' ").strip()
+            if cl.lower() not in ("дашборда", "дашборд", "текущего", "отчета"):
+                new_name = cl
+        return m.Plan(
+            commands=[m.CopyDashboard(cmd="COPY_DASHBOARD", new_name=new_name)],
+            reply=f"Создал копию дашборда{' «' + new_name + '»' if new_name else ''}.",
+        )
+
+    # Rename dashboard (NEW-04)
+    m_ren = re.search(r"переименуй(?:\s+дашборд)?(?:\s+(?:в|на))?\s*[«\"']?([^«\"']+)?[»\"']?$", user_text.strip(), re.IGNORECASE)
+    if m_ren and m_ren.group(1):
+        new_name = m_ren.group(1).strip("«»\"' ").strip()
+        return m.Plan(
+            commands=[m.RenameDashboard(cmd="RENAME_DASHBOARD", new_name=new_name)],
+            reply=f"Переименовал дашборд в «{new_name}».",
+        )
+
+    # List dashboards (BUG-01) - explicit match
+    if re.search(r"\b(?:покажи|список|мои|открой\s+каталог)\b.*\bдашборд", t) and not any(w in t for w in ("копи", "сделай", "дубликат", "переименуй", "удали", "найди", "поиск")):
         return m.Plan(
             commands=[m.ListDashboards(cmd="LIST_DASHBOARDS")],
             reply="Вот список ваших сохранённых дашбордов:",
@@ -236,6 +349,24 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             reply="Перестроил 2-й график (структура продаж): теперь отображаются доли только за последний актуальный период.",
         )
 
+    # NEW-03: Sort TOP by execution percentage and rebind Chart 3
+    if ("процент" in t or "выполнен" in t) and ("топ" in t or "сортируй" in t or "перестрой" in t or "третий" in t or "3" in t or "гистограмм" in t):
+        target_col = "execution_pct" if any(c.name == "execution_pct" for c in (state.ws.calc if state.ws else [])) else "exec_pct"
+        return m.Plan(
+            commands=[
+                m.BindChartSpec(
+                    cmd="BIND_CHART_SPEC",
+                    slot=3,
+                    title="ТОП по выполнению плана (%)",
+                    sort_by=target_col,
+                    sort_dir="desc",
+                    top_n=10,
+                    metrics=[target_col],
+                )
+            ],
+            reply="Перестроил 3-й график: гистограмма ТОП-10 с сортировкой по проценту выполнения плана.",
+        )
+
     # 3. Перестройка графиков (проверяем ДО добавления колонок)
     if "перестрой" in t or "график" in t and ("сортируй" in t or "покажи" in t or "измени" in t):
         if "третий" in t or "3" in t or "топ" in t or "гистограмм" in t:
@@ -245,7 +376,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
                     m.BindChartSpec(
                         cmd="BIND_CHART_SPEC",
                         slot=3,
-                        title="ТОП по выполнению плана",
+                        title="ТОП по выполнению плана (%)" if target_col == "execution_pct" else "ТОП по объёму продаж",
                         sort_by=target_col,
                         sort_dir="desc",
                         metrics=[target_col],

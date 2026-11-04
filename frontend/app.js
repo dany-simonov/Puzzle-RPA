@@ -640,6 +640,30 @@
         window.open(`/api/session/${sessionId}/export/csv`, '_blank');
       });
     }
+
+    // Quick search input for table (NEW-07)
+    const tableQuickSearch = document.getElementById('table-quick-search');
+    const tableSearchClear = document.getElementById('btn-table-search-clear');
+    if (tableQuickSearch) {
+      tableQuickSearch.addEventListener('input', (e) => {
+        tableSearchQuery = e.target.value.trim();
+        tableCurrentPage = 1;
+        if (tableSearchClear) {
+          tableSearchClear.style.display = tableSearchQuery ? 'block' : 'none';
+        }
+        if (currentTableData) renderTable(currentTableData);
+      });
+    }
+    if (tableSearchClear) {
+      tableSearchClear.addEventListener('click', () => {
+        if (tableQuickSearch) tableQuickSearch.value = '';
+        tableSearchQuery = '';
+        tableSearchClear.style.display = 'none';
+        tableCurrentPage = 1;
+        if (currentTableData) renderTable(currentTableData);
+        if (tableQuickSearch) tableQuickSearch.focus();
+      });
+    }
   }
 
   // ================= API Calls =================
@@ -822,7 +846,13 @@
             </div>
           `;
         } else if (ev.type === 'saved') {
-          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta.title)}»</strong> (v${ev.meta.version}).</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong> (v${ev.meta ? ev.meta.version || 1 : 1}).</div>`;
+        } else if (ev.type === 'renamed') {
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> Дашборд успешно переименован в <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong>.</div>`;
+        } else if (ev.type === 'copied') {
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Создана копия дашборда: <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong>.</div>`;
+        } else if (ev.type === 'deleted') {
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Дашборд <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong> удалён.</div>`;
         } else if (ev.type === 'calc') {
           html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
         } else if (ev.type === 'dashboards') {
@@ -830,7 +860,7 @@
           if (items.length > 0) {
             html += `
               <div class="msg-dashboards-card">
-                <div style="font-weight:600;margin-bottom:8px;font-size:13px;color:#1E293B;">Ваши сохранённые дашборды (${items.length}):</div>
+                <div style="font-weight:600;margin-bottom:8px;font-size:13px;color:#1E293B;">${ev.query ? `Найдено дашбордов по запросу «${escapeHtml(ev.query)}» (${items.length}):` : `Ваши сохранённые дашборды (${items.length}):`}</div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
                   ${items.map((it) => `
                     <div class="msg-dash-item">
@@ -850,7 +880,7 @@
             html += `
               <div class="msg-hint">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/></svg>
-                У вас пока нет сохранённых дашбордов. Напишите <em>«Сохрани дашборд [Название]»</em>, чтобы зафиксировать текущий отчёт.
+                ${ev.query ? `По запросу «${escapeHtml(ev.query)}» сохранённых дашбордов не найдено. Напишите <em>«Собери отчёт по ${escapeHtml(ev.query)}»</em>, чтобы построить его.` : `У вас пока нет сохранённых дашбордов. Напишите <em>«Сохрани дашборд [Название]»</em>, чтобы зафиксировать текущий отчёт.`}
               </div>
             `;
           }
@@ -1437,7 +1467,7 @@
         layout.xaxis.tickangle = 0;
         layout.showlegend = false;
       }
-      // 2. Donut Mode
+      // 2. Donut Mode (NEW-01: percent inside + bottom legend, no clipping)
       else if (c.type === 'donut') {
         const keys = Object.keys(c.series || {});
         const metricName = keys[0] || 'fact_amount';
@@ -1446,15 +1476,24 @@
           values: c.series[metricName] || [],
           type: 'pie',
           hole: 0.55,
-          textinfo: 'label+percent',
+          textinfo: 'percent',
+          textposition: 'inside',
+          insidetextorientation: 'radial',
           hoverinfo: 'label+value+percent',
           marker: {
             colors: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
           },
         }];
-        layout.showlegend = false;
+        layout.showlegend = true;
+        layout.legend = {
+          orientation: 'h',
+          y: -0.16,
+          x: 0,
+          font: { size: 10, color: '#64748B' },
+        };
+        layout.margin = { t: 15, r: 25, l: 25, b: 42, pad: 4 };
       }
-      // 3. Horizontal Bar Mode (Slot 3: ТОП регионов / торговых точек)
+      // 3. Horizontal Bar Mode (Slot 3: ТОП регионов / торговых точек, NEW-03)
       else if (c.type === 'hbar') {
         const keys = Object.keys(c.series || {});
         const metricName = keys[0] || 'fact_amount';
@@ -1463,35 +1502,48 @@
           if (!lbl) return '';
           return lbl.length > 24 ? lbl.slice(0, 23) + '…' : lbl;
         });
+        const isPctMetric = metricName.includes('pct') || (c.metrics_meta && c.metrics_meta[0] && c.metrics_meta[0].fmt === 'percent');
+        const metricLabel = (c.metrics_meta && c.metrics_meta[0] ? c.metrics_meta[0].label : metricName);
 
         traces = [{
           x: c.series[metricName] || [],
           y: axisLabels,
           customdata: rawLabels,
-          hovertemplate: '<b>%{customdata}</b><br>Значение: %{x:,.0f} ₽<extra></extra>',
+          hovertemplate: isPctMetric
+            ? `<b>%{customdata}</b><br>${metricLabel}: %{x:.1f}%<extra></extra>`
+            : '<b>%{customdata}</b><br>Значение: %{x:,.0f} ₽<extra></extra>',
           type: 'bar',
           orientation: 'h',
           marker: {
-            color: '#1A56DB',
+            color: isPctMetric ? '#00D2B4' : '#1A56DB',
             line: { width: 0 },
           },
         }];
+        if (isPctMetric) {
+          layout.xaxis.ticksuffix = '%';
+        }
         layout.yaxis.autorange = 'reversed';
         layout.yaxis.automargin = true;
         layout.xaxis.automargin = true;
       }
-      // 4. Line Chart Mode
+      // 4. Line Chart Mode (NEW-02: Динамика выполнения плана)
       else if (c.type === 'line') {
         const keys = Object.keys(c.series || {});
+        const isPctMetric = keys.some((k) => k.includes('pct')) || (c.metrics_meta && c.metrics_meta.some((m) => m.fmt === 'percent'));
+        if (isPctMetric) {
+          layout.yaxis.ticksuffix = '%';
+        }
         keys.forEach((k, idx) => {
+          const mLabel = (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k);
           traces.push({
-            name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),
+            name: mLabel,
             x: c.labels,
             y: c.series[k],
             type: 'scatter',
             mode: 'lines+markers',
             line: { width: 3, color: idx === 0 ? '#1A56DB' : '#00D2B4' },
             marker: { size: 6 },
+            hovertemplate: `<b>%{x}</b><br>${mLabel}: %{y:.1f}${isPctMetric ? '%' : ''}<extra></extra>`,
           });
         });
 
@@ -1621,12 +1673,13 @@
     });
   }
 
-  // ================= Table State, Sorting & Pagination (BUG-12, BUG-13, BUG-14) =================
+  // ================= Table State, Sorting & Pagination (BUG-12, BUG-13, BUG-14, NEW-07) =================
   let currentTableData = null;
   let tableCurrentPage = 1;
   let tablePageSize = 25;
   let tableSortColumn = null;
   let tableSortDir = 'asc';
+  let tableSearchQuery = '';
 
   function formatTableCell(val, col) {
     if (val === null || val === undefined || val === '') return '—';
@@ -1674,10 +1727,18 @@
     const totalRowsCount = table.total_rows || table.rows.length;
     tableRowsBadge.innerText = totalRowsCount.toLocaleString('ru-RU');
 
+    // Filter rows by quick search (NEW-07)
+    let processedRows = [...table.rows];
+    if (tableSearchQuery) {
+      const q = tableSearchQuery.toLowerCase();
+      processedRows = processedRows.filter((r) => {
+        return Object.values(r).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q));
+      });
+    }
+
     // Sorting logic (BUG-13)
-    let sortedRows = [...table.rows];
     if (tableSortColumn) {
-      sortedRows.sort((a, b) => {
+      processedRows.sort((a, b) => {
         let va = a[tableSortColumn];
         let vb = b[tableSortColumn];
         if (va === null || va === undefined) return 1;
@@ -1691,17 +1752,23 @@
       });
     }
 
-    const totalPages = Math.max(1, Math.ceil(sortedRows.length / tablePageSize));
+    const totalPages = Math.max(1, Math.ceil(processedRows.length / tablePageSize));
     if (tableCurrentPage > totalPages) tableCurrentPage = totalPages;
     if (tableCurrentPage < 1) tableCurrentPage = 1;
 
     const startIdx = (tableCurrentPage - 1) * tablePageSize;
-    const endIdx = Math.min(sortedRows.length, startIdx + tablePageSize);
-    const visibleSlice = sortedRows.slice(startIdx, endIdx);
+    const endIdx = Math.min(processedRows.length, startIdx + tablePageSize);
+    const visibleSlice = processedRows.slice(startIdx, endIdx);
 
-    infoText.innerText = `Плоская витрина: ${totalRowsCount.toLocaleString('ru-RU')} строк всего (загружено ${table.rows.length})`;
+    if (tableSearchQuery) {
+      infoText.innerText = `Найдено: ${processedRows.length} из ${table.rows.length} строк по запросу «${tableSearchQuery}»`;
+    } else {
+      infoText.innerText = `Плоская витрина: ${totalRowsCount.toLocaleString('ru-RU')} строк всего (загружено ${table.rows.length})`;
+    }
     if (pagInfo) {
-      pagInfo.innerText = `Показано ${startIdx + 1}–${endIdx} из ${table.rows.length} строк`;
+      pagInfo.innerText = processedRows.length === 0
+        ? 'Строк не найдено'
+        : `Показано ${startIdx + 1}–${endIdx} из ${processedRows.length} строк`;
     }
     if (pageIndicator) {
       pageIndicator.innerText = `Стр. ${tableCurrentPage} из ${totalPages}`;

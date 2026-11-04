@@ -1002,6 +1002,57 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+.table-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.table-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.table-search-icon {
+  position: absolute;
+  left: 9px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+.table-search-input {
+  padding: 5px 26px 5px 28px;
+  font-size: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #F8FAFC;
+  color: #1E293B;
+  width: 200px;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+.table-search-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(26, 86, 219, 0.15);
+  width: 240px;
+}
+.table-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+.table-search-clear:hover {
+  color: #EF4444;
 }
 .table-info {
   font-size: 12px;

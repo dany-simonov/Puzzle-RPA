@@ -508,6 +508,11 @@
           <div class="table-toolbar">
             <div class="table-info" id="table-info-text">Отображаются данные единой плоской таблицы (One Big Table)</div>
             <div class="table-actions">
+              <div class="table-search-wrap">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="table-search-icon"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="table-quick-search" class="table-search-input" placeholder="Поиск по таблице...">
+                <button type="button" class="table-search-clear" id="btn-table-search-clear" title="Очистить поиск" style="display:none;">&times;</button>
+              </div>
               <button class="btn btn-sm btn-secondary" id="btn-export-table-csv">Скачать CSV</button>
             </div>
           </div>

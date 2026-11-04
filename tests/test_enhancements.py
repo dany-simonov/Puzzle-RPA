@@ -419,5 +419,106 @@ def test_api_e2e_stress_bugs(client):
     assert r6.json()["state"]["has_dashboard"] is True
 
 
+def test_audit_new_fixes_nlu_and_execution(client):
+    from backend.llm.mock_compiler import compile_mock
+    from backend.engine.session import State
+
+    st = State(ws=None)
+
+    # NEW-08: Underspecified queries trigger Slot Filling
+    p_vague = compile_mock("Покажи продажи", st)
+    assert p_vague.commands[0].cmd == "CLARIFY_INTENT"
+    assert "За год по регионам" in p_vague.commands[0].options
+    assert "За квартал по точкам" in p_vague.commands[0].options
+
+    p_vague2 = compile_mock("Собери отчет", st)
+    assert p_vague2.commands[0].cmd == "CLARIFY_INTENT"
+
+    # NEW-08 answers
+    p_ans = compile_mock("За год по регионам", st)
+    assert p_ans.commands[0].cmd == "FETCH_BASE_TABLE"
+    assert p_ans.commands[2].slice == "region"
+
+    # NEW-06: Найди дашборд про скидки
+    p_find = compile_mock("Найди дашборд про скидки", st)
+    assert p_find.commands[0].cmd == "LIST_DASHBOARDS"
+    assert "скидк" in p_find.commands[0].query
+
+    # NEW-05: Сделай копию дашборда
+    p_copy = compile_mock("Сделай копию дашборда", st)
+    assert p_copy.commands[0].cmd == "COPY_DASHBOARD"
+
+    # NEW-04: Переименуй дашборд
+    p_ren = compile_mock("Переименуй дашборд в Продажи Q3 финал", st)
+    assert p_ren.commands[0].cmd == "RENAME_DASHBOARD"
+    assert p_ren.commands[0].new_name == "Продажи Q3 финал"
+
+    # NEW-03: ТОП по проценту выполнения
+    p_top = compile_mock("Отсортируй по проценту выполнения и покажи ТОП-10", st)
+    bind_cmd = [c for c in p_top.commands if c.cmd == "BIND_CHART_SPEC"][0]
+    assert bind_cmd.slot == 3
+    assert bind_cmd.metrics in (["execution_pct"], ["exec_pct"])
+    assert bind_cmd.sort_by in ("execution_pct", "exec_pct")
+
+
+def test_api_e2e_new_audit_scenarios(client):
+    sid = "test_audit_e2e_sid"
+
+    # 1. Underspecified Slot Filling (NEW-08)
+    r_vague = client.post("/api/chat", json={"session_id": sid, "message": "Покажи продажи"})
+    assert r_vague.status_code == 200
+    events = r_vague.json()["events"]
+    assert any(e["type"] == "clarify" for e in events)
+
+    # 2. Build via slot response "За год по регионам"
+    r_build = client.post("/api/chat", json={"session_id": sid, "message": "За год по регионам"})
+    assert r_build.status_code == 200
+    charts = r_build.json()["state"]["charts"]
+    assert len(charts) == 4
+
+    # NEW-02: Chart 4 (Динамика выполнения плана) has exec_pct and real points
+    chart4 = [c for c in charts if c["slot"] == 4][0]
+    assert "exec_pct" in chart4["series"]
+    assert len(chart4["labels"]) > 0
+    assert len(chart4["series"]["exec_pct"]) == len(chart4["labels"])
+    assert all(isinstance(v, (int, float)) for v in chart4["series"]["exec_pct"])
+
+    # 3. NEW-03: Re-sort Chart 3 by execution percentage
+    r_sort = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Отсортируй по проценту выполнения и покажи ТОП-10"
+    })
+    assert r_sort.status_code == 200
+    charts_sorted = r_sort.json()["state"]["charts"]
+    chart3 = [c for c in charts_sorted if c["slot"] == 3][0]
+    assert chart3["metrics_meta"][0]["name"] in ("execution_pct", "exec_pct")
+    assert "выполнени" in chart3["title"].lower()
+
+    # 4. NEW-04: Rename active dashboard via chat
+    r_ren = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Переименуй дашборд в Продажи Q3 финал"
+    })
+    assert r_ren.status_code == 200
+    assert r_ren.json()["state"]["title"] == "Продажи Q3 финал"
+
+    # 5. NEW-05: Copy dashboard via chat
+    r_copy = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Сделай копию дашборда"
+    })
+    assert r_copy.status_code == 200
+    assert any(e["type"] == "copied" for e in r_copy.json()["events"])
+
+    # 6. NEW-06: Find dashboard by keyword in chat
+    r_find = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Найди дашборд про скидки"
+    })
+    assert r_find.status_code == 200
+    assert any(e["type"] == "dashboards" for e in r_find.json()["events"])
+
+
+
 
 

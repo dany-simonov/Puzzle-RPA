@@ -6,7 +6,7 @@ from typing import Literal
 import polars as pl
 import xlsxwriter
 
-from backend.engine import formulas, presets, stats
+from backend.engine import builtins, formulas, presets, stats
 from backend.engine.registry import DIMS, MEASURES
 from backend.engine.session import State
 
@@ -204,6 +204,9 @@ def compute_charts_for_export(state: State) -> list[dict]:
                 heat_dims = [heat_slice, "period"]
                 h_sums = [pl.col(m).sum().alias(m) for m in ws.measures if m in target_df.columns]
                 h_df = target_df.group_by(heat_dims, maintain_order=True).agg(h_sums)
+                for b_name, b_spec in builtins.available(ws.measures).items():
+                    if b_name not in h_df.columns:
+                        h_df = formulas.compute_column(h_df, heat_dims, b_name, formulas.normalize(b_spec["formula"]), ws.step_months)
                 for calc_col in ws.calc:
                     h_df = formulas.compute_column(h_df, heat_dims, calc_col.name, calc_col.formula, ws.step_months)
 
@@ -243,6 +246,10 @@ def compute_charts_for_export(state: State) -> list[dict]:
         try:
             agg_sums = [pl.col(m).sum().alias(m) for m in ws.measures if m in target_df.columns]
             chart_df = target_df.group_by(group_col, maintain_order=True).agg(agg_sums)
+            # Built-in metrics (exec_pct, diff_abs, diff_pct, disc_pct, avg_check)
+            for b_name, b_spec in builtins.available(ws.measures).items():
+                if b_name not in chart_df.columns:
+                    chart_df = formulas.compute_column(chart_df, [group_col], b_name, formulas.normalize(b_spec["formula"]), ws.step_months)
             for calc_col in ws.calc:
                 chart_df = formulas.compute_column(chart_df, [group_col], calc_col.name, calc_col.formula, ws.step_months)
 
@@ -283,7 +290,7 @@ def compute_charts_for_export(state: State) -> list[dict]:
                 "metrics_meta": [{
                     "name": m,
                     "label": ws.label(m),
-                    "fmt": ws.calc_map()[m].fmt if m in ws.calc_map() else ("money" if "amount" in m else "number"),
+                    "fmt": ws.calc_map()[m].fmt if m in ws.calc_map() else (builtins.BUILTINS[m]["fmt"] if m in builtins.BUILTINS else ("money" if "amount" in m else "number")),
                 } for m in metrics if m in chart_df.columns],
                 "top_n": top_n,
                 "threshold": c.get("threshold"),

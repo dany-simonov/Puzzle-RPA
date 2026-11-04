@@ -3,7 +3,7 @@ import re
 
 import polars as pl
 
-from backend.engine import formulas
+from backend.engine import builtins, formulas
 from backend.engine.registry import DIMS, MEASURES
 
 
@@ -62,13 +62,15 @@ class Workspace:
         return {c.name: c for c in self.calc}
 
     def known(self) -> set[str]:
-        return {*self.measures, *(c.name for c in self.calc)}
+        return {*self.measures, *(c.name for c in self.calc), *builtins.available(self.measures)}
 
     def label(self, name: str) -> str:
         if name in DIMS:
             return DIMS[name].label
         if name in MEASURES:
             return MEASURES[name].label
+        if name in builtins.BUILTINS:
+            return builtins.BUILTINS[name]["label"]
         c = self.calc_map().get(name)
         return c.label if c else name
 

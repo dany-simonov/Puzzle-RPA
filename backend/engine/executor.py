@@ -483,13 +483,24 @@ class Executor:
             events.append({"type": "saved", "meta": meta})
             return False
         if isinstance(cmd, m.RenameDashboard):
-            did = self._target_id(session, cmd.name, events)
-            if did is None:
-                return True
-            meta = store.rename(did, cmd.new_name)
-            if s.dashboard_id == did:
-                session.commit(s.edit(title=meta["title"]), f"Переименован в «{meta['title']}»")
-            events.append({"type": "renamed", "meta": meta})
+            new_title = (cmd.new_name or "").strip()
+            if s.has_dashboard or s.title:
+                session.commit(s.edit(title=new_title), f"Переименован в «{new_title}»")
+                s = session.state
+
+            did = None
+            try:
+                did = self._target_id(session, cmd.name, events)
+            except Exception:
+                pass
+
+            if did:
+                meta = store.rename(did, new_title)
+                if s.dashboard_id == did:
+                    session.commit(s.edit(title=meta["title"]), f"Переименован в «{meta['title']}»")
+                events.append({"type": "renamed", "meta": meta})
+            else:
+                events.append({"type": "renamed", "meta": {"title": new_title, "version": 1}})
             return False
         if isinstance(cmd, m.DeleteDashboard):
             did = self._target_id(session, cmd.name, events)
@@ -503,11 +514,12 @@ class Executor:
             return False
         if isinstance(cmd, m.CopyDashboard):
             ws = self._need_data(s)
+            copy_title = (cmd.new_name or (f"Копия {s.title}" if s.title else "Копия дашборда")).strip()
             if s.dashboard_id and store.get(s.dashboard_id):
-                meta = store.copy(s.dashboard_id, cmd.new_name)
+                meta = store.copy(s.dashboard_id, copy_title)
             else:
                 snap = stats.kpi_snapshot(ws, list(s.kpis), s.controls, s.fetch)
-                meta = store.save(s, title=cmd.new_name or f"{s.title} (копия)", as_new=True, kpi_snapshot=snap)
+                meta = store.save(s, title=copy_title, as_new=True, kpi_snapshot=snap)
             new = store.load(meta["id"])
             new = new.edit(controls=s.controls, charts=s.charts, ws=s.ws)
             session.commit(new, f"Создана копия «{meta['title']}»")
@@ -535,4 +547,7 @@ class Executor:
             return item["id"] if item else None
         if session.state.dashboard_id:
             return session.state.dashboard_id
+        items = self.store.list()
+        if items:
+            return items[0]["id"]
         raise ExecError("Не понял, какой дашборд имеется в виду. Укажите название.")
