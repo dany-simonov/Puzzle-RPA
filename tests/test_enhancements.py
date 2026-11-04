@@ -569,6 +569,64 @@ def test_cache_prevention_headers(client):
     assert "no-cache" in r_css.headers.get("cache-control", "")
 
 
+def test_empty_dashboard_save_no_hang(client):
+    sid = "test_empty_save_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Сохрани как Старый отчёт"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    assert "сначала" in data["reply"].lower() or "постройте" in data["reply"].lower()
+
+
+def test_lagging_outlets_highlight(client):
+    sid = "test_lagging_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Сравни продажи по торговым точкам за год, выдели отстающих"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    c3 = [c for c in data["state"]["charts"] if c["slot"] == 3][0]
+    assert "отстающ" in c3["title"].lower() or "худш" in c3["title"].lower()
+    assert "отстающ" in data["reply"].lower()
+    assert "%" in data["reply"]
+
+
+def test_group_statistics_calc(client):
+    sid = "test_group_stats_session"
+    client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд продаж за последний год"
+    })
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Посчитай среднее, медиану, min/max по группе"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    cols = [c["name"] for c in data["state"]["table_preview"]["columns"]]
+    assert "avg_fact" in cols
+    assert "median_fact" in cols
+    assert "min_fact" in cols
+    assert "max_fact" in cols
+
+
+def test_discount_analysis_client_and_reason_columns(client):
+    sid = "test_disc_columns_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Покажи по клиентам за последние 3 года, какие скидки делались и почему"
+    })
+    assert res.status_code == 200
+    data = res.json()
+    cols = [c["name"] for c in data["state"]["table_preview"]["columns"]]
+    assert "client" in cols
+    assert "reason" in cols
+
+
+
 
 
 

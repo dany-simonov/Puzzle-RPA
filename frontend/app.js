@@ -311,6 +311,31 @@
     if (btnOpenDashboards) btnOpenDashboards.addEventListener('click', openDashboardsModal);
     if (btnCloseDashboards) btnCloseDashboards.addEventListener('click', () => modalDashboards.classList.remove('show'));
 
+    if (dashboardsSearch) {
+      dashboardsSearch.addEventListener('input', (e) => {
+        dashboardsFilterQuery = e.target.value.trim();
+        renderDashboardsFiltered();
+      });
+    }
+    const btnSortDashDate = document.getElementById('btn-sort-dash-date');
+    const btnSortDashName = document.getElementById('btn-sort-dash-name');
+    if (btnSortDashDate) {
+      btnSortDashDate.addEventListener('click', () => {
+        dashboardsSortMode = 'date';
+        btnSortDashDate.classList.add('active');
+        if (btnSortDashName) btnSortDashName.classList.remove('active');
+        renderDashboardsFiltered();
+      });
+    }
+    if (btnSortDashName) {
+      btnSortDashName.addEventListener('click', () => {
+        dashboardsSortMode = 'name';
+        btnSortDashName.classList.add('active');
+        if (btnSortDashDate) btnSortDashDate.classList.remove('active');
+        renderDashboardsFiltered();
+      });
+    }
+
     if (btnOpenAudit) btnOpenAudit.addEventListener('click', openAuditModal);
     if (btnCloseAudit) btnCloseAudit.addEventListener('click', () => modalAudit.classList.remove('show'));
 
@@ -861,6 +886,13 @@
           html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Дашборд <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong> удалён.</div>`;
         } else if (ev.type === 'calc') {
           html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
+        } else if (ev.type === 'error') {
+          html = `
+            <div class="msg-error-alert" style="color:#DC2626;background:#FEF2F2;border:1px solid #FCA5A5;padding:10px 14px;border-radius:10px;font-size:13px;display:flex;align-items:center;gap:8px;margin-top:2px;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span>${escapeHtml(ev.message || 'Ошибка выполнения')}</span>
+            </div>
+          `;
         } else if (ev.type === 'dashboards') {
           const items = ev.items || [];
           if (items.length > 0) {
@@ -1163,10 +1195,18 @@
 
   // ================= Searchable Multi-Select UI (Virtualized + 120ms Debounce) =================
   function renderFilters(options, selected, isFromControls = false) {
+    setupMultiSelect('period', options.period || [], selected.period || [], 'Все периоды', isFromControls);
     setupMultiSelect('region', options.region || [], selected.region || [], 'Все регионы', isFromControls);
     setupMultiSelect('outlet', options.outlet || [], selected.outlet || [], 'Все торговые точки', isFromControls);
     setupMultiSelect('product', options.product || [], selected.product || [], 'Все продукты', isFromControls);
+    setupMultiSelect('client', options.client || [], selected.client || [], 'Все клиенты', isFromControls);
     setupMultiSelect('contract', options.contract || [], selected.contract || [], 'Все договоры', isFromControls);
+
+    const clientContainer = document.getElementById('filter-container-client');
+    if (clientContainer) clientContainer.style.display = (options.client && options.client.length > 0) ? 'block' : 'none';
+    const contractContainer = document.getElementById('filter-container-contract');
+    if (contractContainer) contractContainer.style.display = (options.contract && options.contract.length > 0) ? 'block' : 'none';
+
     renderActiveFilterChips();
   }
 
@@ -1184,6 +1224,40 @@
     const searchInput = box.querySelector('.ms-search-input');
     const btnSelectAll = box.querySelector('.ms-select-all');
     const btnClearAll = box.querySelector('.ms-clear-all');
+
+    // Quick chips for period filter
+    if (dim === 'period') {
+      const chipsBar = box.querySelector('#ms-period-chips-bar');
+      if (chipsBar) {
+        chipsBar.querySelectorAll('.btn-period-chip').forEach((chip) => {
+          chip.onclick = (e) => {
+            e.stopPropagation();
+            chipsBar.querySelectorAll('.btn-period-chip').forEach((c) => c.classList.remove('active'));
+            chip.classList.add('active');
+            const qk = chip.getAttribute('data-period-quick');
+            if (qk === 'all') {
+              filterSelections['period'].clear();
+              filterSelectAllActive['period'] = false;
+            } else if (qk === '2024' || qk === '2025' || qk === '2026') {
+              filterSelections['period'] = new Set(allValues.filter((v) => String(v).startsWith(qk)));
+            } else if (qk === 'Q1') {
+              filterSelections['period'] = new Set(allValues.filter((v) => ['-01-', '-02-', '-03-'].some((m) => String(v).includes(m))));
+            } else if (qk === 'Q2') {
+              filterSelections['period'] = new Set(allValues.filter((v) => ['-04-', '-05-', '-06-'].some((m) => String(v).includes(m))));
+            } else if (qk === 'Q3') {
+              filterSelections['period'] = new Set(allValues.filter((v) => ['-07-', '-08-', '-09-'].some((m) => String(v).includes(m))));
+            } else if (qk === 'Q4') {
+              filterSelections['period'] = new Set(allValues.filter((v) => ['-10-', '-11-', '-12-'].some((m) => String(v).includes(m))));
+            }
+            updateLabel();
+            activeFilters['period'] = Array.from(filterSelections['period']);
+            ClientDataEngine.applyInstantKPIs(activeFilters);
+            renderActiveFilterChips();
+            debouncedUpdateControls({ filters: activeFilters }, 150);
+          };
+        });
+      }
+    }
 
     // Sync filterSelections with selectedValues from server
     if (selectedValues && selectedValues.length > 0) {
@@ -1239,10 +1313,19 @@
       const visibleSlice = currentFiltered.slice(startIndex, endIndex);
       const rowsHtml = visibleSlice.map((val) => {
         const isChecked = filterSelections[dim].has(val);
+        let displayVal = val;
+        if (dim === 'period' && String(val).length >= 7) {
+          try {
+            const dt = new Date(val);
+            if (!isNaN(dt.getTime())) {
+              displayVal = dt.toLocaleDateString('ru-RU', { month: 'short', year: 'numeric' });
+            }
+          } catch (e) {}
+        }
         return `
           <label class="ms-item" data-val="${escapeHtml(val)}">
             <input type="checkbox" class="ms-checkbox" value="${escapeHtml(val)}" ${isChecked ? 'checked' : ''} />
-            <span title="${escapeHtml(val)}">${escapeHtml(val)}</span>
+            <span title="${escapeHtml(val)}">${escapeHtml(displayVal)}</span>
           </label>
         `;
       }).join('');
@@ -1877,20 +1960,45 @@
   }
 
   // ================= Saved Dashboards Modal =================
+  let cachedDashboards = [];
+  let dashboardsSortMode = 'date';
+  let dashboardsFilterQuery = '';
+
   async function openDashboardsModal() {
     modalDashboards.classList.add('show');
     dashboardsList.innerHTML = '<div style="padding:16px;text-align:center">Загрузка каталога...</div>';
     try {
       const items = await fetchApi('/api/dashboards');
-      renderDashboardsList(items);
+      cachedDashboards = items || [];
+      renderDashboardsFiltered();
     } catch (e) {
       dashboardsList.innerHTML = `<div style="color:var(--danger)">Не удалось загрузить список: ${e.message}</div>`;
     }
   }
 
+  function renderDashboardsFiltered() {
+    let items = [...cachedDashboards];
+    if (dashboardsFilterQuery) {
+      const q = dashboardsFilterQuery.toLowerCase();
+      items = items.filter((item) => {
+        const titleMatch = String(item.title || '').toLowerCase().includes(q);
+        const queryMatch = String(item.query || '').toLowerCase().includes(q);
+        return titleMatch || queryMatch;
+      });
+    }
+
+    if (dashboardsSortMode === 'name') {
+      items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ru'));
+    } else {
+      items.sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+    }
+
+    renderDashboardsList(items);
+  }
+
   function renderDashboardsList(items) {
     if (!items || items.length === 0) {
-      dashboardsList.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted)">Нет сохранённых дашбордов</div>';
+      dashboardsList.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-muted)">${dashboardsFilterQuery ? `По запросу «${escapeHtml(dashboardsFilterQuery)}» ничего не найдено` : 'Нет сохранённых дашбордов'}</div>`;
       return;
     }
 

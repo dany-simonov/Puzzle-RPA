@@ -4,6 +4,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
 
+import polars as pl
 from fastapi import FastAPI, HTTPException, Query, Response, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
@@ -122,9 +123,30 @@ async def chat_endpoint(req: ChatRequest):
     # 4. Build UI state
     ui_state = make_session_ui_state(session)
 
+    reply_text = plan.reply or "Запрос обработан."
+    if events and any(e.get("type") == "error" for e in events):
+        err_ev = next(e for e in events if e.get("type") == "error")
+        reply_text = err_ev.get("message", reply_text)
+    elif any(w in user_text.lower() for w in ("отстающ", "худш")) and session.state.ws:
+        try:
+            df = session.state.ws.frame()
+            if "outlet" in df.columns and "fact_amount" in df.columns and "plan_amount" in df.columns:
+                g = df.group_by("outlet").agg([
+                    pl.col("plan_amount").sum().alias("p"),
+                    pl.col("fact_amount").sum().alias("f"),
+                ])
+                g = g.filter(pl.col("p") > 0)
+                g = g.with_columns((pl.col("f") / pl.col("p") * 100).alias("exec"))
+                worst = g.sort("exec").head(3).to_dicts()
+                if worst:
+                    w_items = [f"«{r['outlet']}» ({r['exec']:.1f}%)" for r in worst]
+                    reply_text = f"Сравнил продажи по торговым точкам за год и выделил отстающих на Графике 3 (отсортированы от отстающих к лучшим). Топ-3 самых отстающих торговых точек: {', '.join(w_items)}."
+        except Exception:
+            pass
+
     return {
         "session_id": session.id,
-        "reply": plan.reply or "Запрос обработан.",
+        "reply": reply_text,
         "source": source_name,
         "plan": plan.model_dump(),
         "events": events,

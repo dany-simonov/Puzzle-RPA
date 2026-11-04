@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=3.1">
+  <link rel="stylesheet" href="/static/style.css?v=3.2">
 </head>
 <body>
   <!-- Top App Bar -->
@@ -305,6 +305,36 @@
           <div class="controls-card">
             <!-- Filter Searchable Multi-Select Row -->
             <div class="filters-row" id="filters-row">
+              <div class="multiselect-container" id="filter-container-period">
+                <label>Период:</label>
+                <div class="ms-box" id="ms-period" data-dim="period">
+                  <div class="ms-btn" tabindex="0">
+                    <span class="ms-selected-text">Все периоды</span>
+                    <span class="ms-arrow">▾</span>
+                  </div>
+                  <div class="ms-menu">
+                    <div class="ms-period-chips-bar" id="ms-period-chips-bar">
+                      <button type="button" class="btn-period-chip active" data-period-quick="all">Все</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="2024">2024</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="2025">2025</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="2026">2026</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="Q1">Q1</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="Q2">Q2</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="Q3">Q3</button>
+                      <button type="button" class="btn-period-chip" data-period-quick="Q4">Q4</button>
+                    </div>
+                    <div class="ms-search-wrap">
+                      <input type="text" class="ms-search-input" placeholder="Поиск месяца/года...">
+                    </div>
+                    <div class="ms-quick-actions">
+                      <span class="ms-action-link ms-select-all">Выбрать все</span>
+                      <span class="ms-action-link ms-clear-all">Сбросить</span>
+                    </div>
+                    <div class="ms-items-list" id="ms-list-period"></div>
+                  </div>
+                </div>
+              </div>
+
               <div class="multiselect-container" id="filter-container-region">
                 <label>Регион:</label>
                 <div class="ms-box" id="ms-region" data-dim="region">
@@ -361,6 +391,26 @@
                       <span class="ms-action-link ms-clear-all">Сбросить</span>
                     </div>
                     <div class="ms-items-list" id="ms-list-product"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="multiselect-container" id="filter-container-client">
+                <label>Клиент:</label>
+                <div class="ms-box" id="ms-client" data-dim="client">
+                  <div class="ms-btn" tabindex="0">
+                    <span class="ms-selected-text">Все клиенты</span>
+                    <span class="ms-arrow">▾</span>
+                  </div>
+                  <div class="ms-menu">
+                    <div class="ms-search-wrap">
+                      <input type="text" class="ms-search-input" placeholder="Поиск клиента...">
+                    </div>
+                    <div class="ms-quick-actions">
+                      <span class="ms-action-link ms-select-all">Выбрать все</span>
+                      <span class="ms-action-link ms-clear-all">Сбросить</span>
+                    </div>
+                    <div class="ms-items-list" id="ms-list-client"></div>
                   </div>
                 </div>
               </div>
@@ -606,8 +656,18 @@
         </button>
       </div>
       <div class="modal-body">
-        <div class="search-input-group">
-          <input type="text" id="dashboards-search" placeholder="Поиск по названию или тексту запроса...">
+        <div class="dashboards-modal-toolbar">
+          <div class="search-input-group" style="flex:1;">
+            <input type="text" id="dashboards-search" placeholder="Поиск по названию или тексту запроса...">
+          </div>
+          <div class="dashboards-sort-group">
+            <button type="button" class="btn btn-sm btn-secondary active" id="btn-sort-dash-date" title="Сортировать по дате (сначала новые)">
+              По дате ↓
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-sort-dash-name" title="Сортировать по названию (А–Я)">
+              По А-Я
+            </button>
+          </div>
         </div>
         <div class="dashboards-list" id="dashboards-list"></div>
       </div>
@@ -699,6 +759,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=3.1"></script>
+  <script src="/static/app.js?v=3.2"></script>
 </body>
 </html>

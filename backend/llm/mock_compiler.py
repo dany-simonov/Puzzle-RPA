@@ -139,6 +139,15 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             reply=f"Переименовал дашборд в «{new_name}».",
         )
 
+    # Save dashboard command
+    m_save = re.match(r"^сохрани( дашборд)?( как| под названием)?\s*[«\"']?([^«\"']+)?[»\"']?$", user_text.strip(), re.IGNORECASE)
+    if m_save and "мои" not in t and "список" not in t:
+        name = m_save.group(3)
+        return m.Plan(
+            commands=[m.SaveDashboard(cmd="SAVE_DASHBOARD", name=name.strip() if name else None)],
+            reply=f"Дашборд сохранён{' под названием «' + name.strip() + '»' if name else ''}.",
+        )
+
     # List dashboards (BUG-01) - explicit match
     if re.search(r"\b(?:покажи|список|мои|открой\s+каталог)\b.*\bдашборд", t) and not any(w in t for w in ("копи", "сделай", "дубликат", "переименуй", "удали", "найди", "поиск")):
         return m.Plan(
@@ -208,6 +217,60 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             ],
             reply="Рассчитал формулу ((факт - план) / план * 100) и добавил колонку «Отклонение от плана, %» в таблицу.",
         )
+
+    # Group statistics from TZ: среднее, медиана, min/max по группе
+    if any(w in t for w in ("средн", "медиан", "min", "мин", "max", "макс")) and any(w in t for w in ("групп", "посчитай", "рассчитай", "добавь", "вычисли", "найди")):
+        active_slice = (state.controls.get("slice") if state else None) or "region"
+        within_dim = [active_slice]
+        cmds = []
+        labels_added = []
+        is_all = ("средн" in t and "медиан" in t) or ("min" in t and "max" in t and "средн" in t) or ("min/max" in t) or ("мин/макс" in t)
+
+        if "средн" in t or is_all:
+            cmds.append(m.AddCalcColumn(
+                cmd="ADD_CALC_COLUMN",
+                name="avg_fact",
+                label="Среднее по группе, ₽",
+                fmt="money",
+                formula={"op": "group_stat", "arg": {"op": "col", "name": "fact_amount"}, "stat": "mean", "within": within_dim},
+            ))
+            labels_added.append("среднее")
+
+        if "медиан" in t or is_all:
+            cmds.append(m.AddCalcColumn(
+                cmd="ADD_CALC_COLUMN",
+                name="median_fact",
+                label="Медиана по группе, ₽",
+                fmt="money",
+                formula={"op": "group_stat", "arg": {"op": "col", "name": "fact_amount"}, "stat": "median", "within": within_dim},
+            ))
+            labels_added.append("медиана")
+
+        if "min" in t or "мин" in t or is_all:
+            cmds.append(m.AddCalcColumn(
+                cmd="ADD_CALC_COLUMN",
+                name="min_fact",
+                label="Минимум по группе, ₽",
+                fmt="money",
+                formula={"op": "group_stat", "arg": {"op": "col", "name": "fact_amount"}, "stat": "min", "within": within_dim},
+            ))
+            labels_added.append("минимум")
+
+        if "max" in t or "макс" in t or is_all:
+            cmds.append(m.AddCalcColumn(
+                cmd="ADD_CALC_COLUMN",
+                name="max_fact",
+                label="Максимум по группе, ₽",
+                fmt="money",
+                formula={"op": "group_stat", "arg": {"op": "col", "name": "fact_amount"}, "stat": "max", "within": within_dim},
+            ))
+            labels_added.append("максимум")
+
+        if cmds:
+            return m.Plan(
+                commands=cmds,
+                reply=f"Рассчитал групповые статистики ({', '.join(labels_added)}) по разрезу «{active_slice}» и добавил колонки в единую таблицу.",
+            )
 
     m_kpi = re.search(r"(убери|удали|скрой)\s+(плашку|карточку|кпи|kpi)\s+(.+)", t)
     if m_kpi:
@@ -321,6 +384,49 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
                 )
             ],
             reply="Перестроил 4-й график в режим линейного тренда с отсечкой 100%.",
+        )
+
+    # 2.45 Сравни продажи по торговым точкам, выдели отстающих
+    if any(w in t for w in ("отстающ", "худш")) or ("выдели" in t and ("точк" in t or "outlet" in t)):
+        period_kind = "last_year"
+        period_n = 12
+        year_num = None
+        m_yr = re.search(r"(\b20\d{2}\b)\s*г(?:од)?", t) or re.search(r"за\s*(\b20\d{2}\b)", t)
+        if m_yr:
+            period_kind = "year"
+            year_num = int(m_yr.group(1))
+
+        chart3_spec = m.BindChartSpec(
+            cmd="BIND_CHART_SPEC",
+            slot=3,
+            chart_type="hbar",
+            title="Отстающие торговые точки (% выполнения плана)",
+            metrics=["exec_pct"],
+            sort_by="exec_pct",
+            sort_dir="asc",
+            top_n=10,
+        )
+
+        if not (state and state.has_dashboard):
+            cmds = [
+                m.FetchBaseTable(
+                    cmd="FETCH_BASE_TABLE",
+                    dims=["period", "region", "outlet", "product", "client", "contract"],
+                    measures=["plan_amount", "fact_amount"],
+                    period=m.PeriodSpec(kind=period_kind, year=year_num, n=period_n),
+                ),
+                m.BuildDashboard(cmd="BUILD_DASHBOARD", title="Сравнение продаж по торговым точкам", preset="plan_fact"),
+                m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice="outlet"),
+                chart3_spec,
+            ]
+        else:
+            cmds = [
+                m.ConfigureControls(cmd="CONFIGURE_CONTROLS", slice="outlet"),
+                chart3_spec,
+            ]
+        return m.Plan(
+            commands=cmds,
+            reply="Сравнил продажи по торговым точкам и выделил отстающих на Графике 3 (отсортированы от отстающих к лучшим).",
         )
 
     # 2.5 Переключение периода для структуры продаж (Donut)

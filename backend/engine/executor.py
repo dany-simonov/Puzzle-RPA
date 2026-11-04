@@ -289,13 +289,17 @@ class Executor:
         dims = list(dict.fromkeys(norm_dim(d) for d in cmd.dims)) or ["period"]
         if "period" not in dims:
             dims.insert(0, "period")
-        # Ensure core slice dimensions are loaded into OBT for rich interactive slicing and filtering
-        for extra_dim in ("region", "outlet", "product", "contract"):
-            if extra_dim not in dims:
-                dims.append(extra_dim)
         measures = list(dict.fromkeys(norm_measure(x) for x in cmd.measures))
         if not measures:
             raise ExecError("Не указано, какие показатели выгружать.")
+        # Ensure core slice dimensions are loaded into OBT for rich interactive slicing and filtering
+        core_dims = ["region", "outlet", "product", "client", "contract"]
+        if "discount_amount" in measures or "discount_cnt" in measures or "скидк" in (user_text or "").lower():
+            if "reason" not in core_dims:
+                core_dims.append("reason")
+        for extra_dim in core_dims:
+            if extra_dim not in dims:
+                dims.append(extra_dim)
         anchor, first = self.source.max_fact_month(), self.source.min_fact_month()
         per = resolve_period(cmd.period.as_dict() if cmd.period else None, anchor, first)
         filters = {}
@@ -495,9 +499,9 @@ class Executor:
             events.append({"type": "dashboard", "action": "opened", "title": item["title"]})
             return False
         if isinstance(cmd, m.SaveDashboard):
-            ws = self._need_data(s)
-            if not s.has_dashboard:
+            if not s.has_dashboard or not s.ws:
                 raise ExecError("Сначала постройте дашборд, потом его можно сохранить.")
+            ws = s.ws
             title = (cmd.name or s.title or "Без названия").strip()
             snap = stats.kpi_snapshot(ws, list(s.kpis), s.controls, s.fetch)
             meta = store.save(s, title=title, as_new=cmd.as_new, kpi_snapshot=snap)
