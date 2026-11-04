@@ -86,12 +86,17 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
         # Metric Switcher: override metric if selected
         if active_metric and active_metric != "default" and active_metric in ws.known():
             if c.get("follow_metric", True):
-                metrics = [active_metric]
-                if slot == 2:
-                    title = f"Структура ({ws.label(active_metric)})"
-                elif slot == 3:
-                    title = f"ТОП по показателю «{ws.label(active_metric)}»"
-                    sort_by = active_metric
+                if slot == 4 and c.get("threshold") and any("exec" in m for m in (c.get("metrics") or [])):
+                    pass
+                else:
+                    metrics = [active_metric]
+                    if slot == 1:
+                        title = f"Динамика ({ws.label(active_metric)})"
+                    elif slot == 2:
+                        title = f"Структура ({ws.label(active_metric)})"
+                    elif slot == 3:
+                        title = f"ТОП по показателю «{ws.label(active_metric)}»"
+                        sort_by = active_metric
 
         if not dim or dim not in df_filtered.columns:
             dim = "period" if "period" in df_filtered.columns else df_filtered.columns[0]

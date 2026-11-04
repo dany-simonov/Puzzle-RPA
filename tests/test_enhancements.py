@@ -519,6 +519,57 @@ def test_api_e2e_new_audit_scenarios(client):
     assert any(e["type"] == "dashboards" for e in r_find.json()["events"])
 
 
+def test_dynamic_metric_switching_no_error(client):
+    sid = "test_dyn_metric_session"
+    res = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд по продажам план-факт за последний год"
+    })
+    assert res.status_code == 200
+    init_state = res.json()["state"]
+    assert init_state["has_dashboard"] is True
+
+    # 1. Switch to discount_amount (must dynamically fetch, not raise error)
+    r_disc = client.post(f"/api/session/{sid}/controls", json={
+        "metric": "discount_amount"
+    })
+    assert r_disc.status_code == 200
+    data_disc = r_disc.json()
+    assert not any(e.get("type") == "error" for e in data_disc.get("events", []))
+    assert data_disc["state"]["controls"]["metric"] == "discount_amount"
+    c2 = [c for c in data_disc["state"]["charts"] if c["slot"] == 2][0]
+    assert "discount_amount" in c2["series"]
+
+    # 2. Switch to quantity (must dynamically fetch, not raise error)
+    r_qty = client.post(f"/api/session/{sid}/controls", json={
+        "metric": "quantity"
+    })
+    assert r_qty.status_code == 200
+    data_qty = r_qty.json()
+    assert not any(e.get("type") == "error" for e in data_qty.get("events", []))
+    assert data_qty["state"]["controls"]["metric"] == "quantity"
+    c3 = [c for c in data_qty["state"]["charts"] if c["slot"] == 3][0]
+    assert "quantity" in c3["series"]
+
+    # 3. Switch back to default (Auto)
+    r_def = client.post(f"/api/session/{sid}/controls", json={
+        "metric": "default"
+    })
+    assert r_def.status_code == 200
+    assert r_def.json()["state"]["controls"]["metric"] is None
+
+
+def test_cache_prevention_headers(client):
+    r_idx = client.get("/")
+    assert r_idx.status_code == 200
+    assert "no-cache" in r_idx.headers.get("cache-control", "")
+
+    r_css = client.get("/static/style.css")
+    assert r_css.status_code == 200
+    assert "no-cache" in r_css.headers.get("cache-control", "")
+
+
+
 
 
 

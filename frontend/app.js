@@ -152,6 +152,11 @@
       }
     });
 
+    chatInput.addEventListener('input', () => {
+      chatInput.style.height = 'auto';
+      chatInput.style.height = Math.min(chatInput.scrollHeight, 120) + 'px';
+    });
+
     // Undo / Redo
     btnUndo.addEventListener('click', async () => {
       try {
@@ -693,6 +698,7 @@
   async function sendMessage(text) {
     isSending = true;
     chatInput.value = '';
+    chatInput.style.height = 'auto';
     btnSend.disabled = true;
 
     // Append User Bubble
@@ -1480,18 +1486,23 @@
           textposition: 'inside',
           insidetextorientation: 'radial',
           hoverinfo: 'label+value+percent',
+          outsidetextfont: { color: 'transparent' },
+          insidetextfont: { color: '#FFFFFF', size: 11 },
           marker: {
             colors: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
           },
         }];
+        layout.uniformtext = { mode: 'hide', minsize: 9 };
         layout.showlegend = true;
         layout.legend = {
           orientation: 'h',
-          y: -0.16,
-          x: 0,
+          yanchor: 'top',
+          y: -0.15,
+          xanchor: 'center',
+          x: 0.5,
           font: { size: 10, color: '#64748B' },
         };
-        layout.margin = { t: 15, r: 25, l: 25, b: 42, pad: 4 };
+        layout.margin = { t: 15, r: 20, l: 20, b: 45, pad: 2 };
       }
       // 3. Horizontal Bar Mode (Slot 3: ТОП регионов / торговых точек, NEW-03)
       else if (c.type === 'hbar') {

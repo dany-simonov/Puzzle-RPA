@@ -447,8 +447,18 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
             values: c.series[metricName],
             type: 'pie',
             hole: 0.55,
-            marker: {{ colors: ['#2563EB', '#38BDF8', '#10B981', '#F59E0B', '#6366F1', '#EC4899', '#CBD5E1'] }}
+            textinfo: 'percent',
+            textposition: 'inside',
+            insidetextorientation: 'radial',
+            hoverinfo: 'label+value+percent',
+            outsidetextfont: {{ color: 'transparent' }},
+            insidetextfont: {{ color: '#FFFFFF', size: 11 }},
+            marker: {{ colors: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'] }}
           }}];
+          layout.uniformtext = {{ mode: 'hide', minsize: 9 }};
+          layout.showlegend = true;
+          layout.legend = {{ orientation: 'h', yanchor: 'top', y: -0.15, xanchor: 'center', x: 0.5, font: {{ size: 10, color: '#64748B' }} }};
+          layout.margin = {{ t: 15, r: 20, l: 20, b: 45, pad: 2 }};
         }} else if (c.type === 'hbar') {{
           const metricName = keys[0];
           traces = [{{

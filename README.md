@@ -5,7 +5,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Polars Engine](https://img.shields.io/badge/Polars-2.1+-CD792C?style=for-the-badge&logo=polars&logoColor=white)](https://pola.rs)
 [![DuckDB](https://img.shields.io/badge/DuckDB-Read--Only-FFF000?style=for-the-badge&logo=duckdb&logoColor=black)](https://duckdb.org)
-[![Tests Passing](https://img.shields.io/badge/Tests-83%2F83%20Passed-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
+[![Tests Passing](https://img.shields.io/badge/Tests-85%2F85%20Passed-brightgreen?style=for-the-badge&logo=pytest&logoColor=white)](tests/)
 
 Промышленный диалоговый BI-агент для платформы **Puzzle RPA** (ООО «ПУСК»). Разработан в точном соответствии с техническим заданием хакатона ([Case.txt](Case.txt)), архитектурной спецификацией Enterprise-уровня (Вариант В) и расширенными требованиями.
 
@@ -132,7 +132,7 @@
 | **Хранилище** | SQLite + Parquet (ZSTD), XlsxWriter | Персистентность дашбордов, версионирование, экспорт |
 | **Фронтенд** | Vanilla JS (ES6+), Plotly.js | Реактивный интерфейс, графики, интерактивная кросс-фильтрация |
 | **Облачный хостинг** | Railway Cloud (Docker) | Публичный стенд 24/7 с автоматическим деплоем |
-| **Тестирование** | Pytest, Pytest-asyncio (81 тест) | 100% прохождение всех тестов логики, NLU и API |
+| **Тестирование** | Pytest, Pytest-asyncio (85 тестов) | 100% прохождение всех тестов логики, NLU и API |
 
 ---
 
@@ -161,14 +161,17 @@
 
 | Код | Направление | Реализованное решение |
 |:---:|---|---|
-| **NEW-01** | Обрезка подписей Donut (График 2) | Перенос процентов внутрь секторов (`textinfo: 'percent'`, `textposition: 'inside'`), горизонтальная легенда снизу — 0% обрезки текста. |
+| **NEW-01** | Обрезка подписей Donut (График 2) | Перенос процентов строго внутрь секторов (`textinfo: 'percent'`, `textposition: 'inside'`, `insidetextorientation: 'radial'`), скрытие вылезающего текста (`uniformtext: {mode: 'hide', minsize: 9}`), прозрачный шрифт для выносок, горизонтальная центрированная легенда снизу. Обрезка текста исключена. |
 | **NEW-02** | График 4 («Динамика выполнения плана») | Авторасчёт встроенной метрики `exec_pct` (`fact / plan * 100`), корректная шкала периодов по оси X и горизонтальная отсечка 100% (`y = 100`). |
 | **NEW-03** | График 3 («ТОП по выполнению плана») | Автоматическое переключение метрики 3-го слота на `execution_pct`/`exec_pct`, горизонтальная сортировка ТОП-10 и тултипы в `%`. |
 | **NEW-04** | Чат-команда переименования дашборда | Команда *«Переименуй дашборд в Продажи Q3 финал»* обновляет заголовок активного холста и сохраняет в репозиторий SQLite. |
 | **NEW-05** | Чат-команда копирования дашборда | Команда *«Сделай копию дашборда»* создаёт снапшот-дубликат `Копия ...` без ложного срабатывания общего списка. |
 | **NEW-06** | Чат-поиск по дашбордам | Команда *«Найди дашборд про скидки»* производит фильтрацию по каталогу без сброса рабочего состояния витрины. |
-| **NEW-07** | Строка поиска в «Единой таблице» | Интерактивный `<input id="table-quick-search">` с кнопкой быстрой очистки над таблицей и реактивным пересчётом страниц. |
+| **NEW-07** | Поле поиска в «Единой таблице» | Интерактивный `<input id="table-quick-search">` с placeholder *«🔍 Поиск по таблице...»*, кнопкой быстрой очистки над таблицей, реактивным пересчётом страниц и cache-busting версионированием статики. |
 | **NEW-08** | Диалог уточнения (Slot Filling) | При коротких запросах (*«Покажи продажи»*, *«Собери отчет»*) бот выводит чипы уточнения: *«За год по регионам»*, *«За квартал по точкам»*, *«За месяц по продуктам»*. |
+| **UX-01** | Динамическая подгрузка метрик в таблетках | При переключении таблеток «Скидка» (`discount_amount`) или «Штуки» (`quantity`) движок OBT автоматически объединяет нужные потоки данных через DuckDB без ошибок и тостов. |
+| **UX-02** | Верстка поля ввода чата | Контейнер формы чата увеличен до `min-height: 48px`, вертикальное центрирование и отступы устраняют обрезку нижних элементов букв в подсказке (placeholder). |
+| **CACHE-01**| Anti-Cache заголовки и версионирование | Статические ресурсы подключены с версионированием `?v=3.1`, а эндпоинты `/` и `/static/*` отдают `Cache-Control: no-cache, no-store, must-revalidate` для мгновенного получения свежих обновлений пользователями. |
 
 ---
 
@@ -220,9 +223,9 @@ docker run -p 8000:8000 puzzle-rpa
 tests/test_enhancements.py::test_stress_bugs_nlu_and_logic PASSED
 tests/test_enhancements.py::test_api_e2e_stress_bugs PASSED
 ...
-tests/test_enhancements.py::test_audit_new_fixes_nlu_and_execution PASSED
-tests/test_enhancements.py::test_api_e2e_new_audit_scenarios PASSED
-============================= 83 passed in 18.80s =============================
+tests/test_enhancements.py::test_dynamic_metric_switching_no_error PASSED
+tests/test_enhancements.py::test_cache_prevention_headers PASSED
+============================= 85 passed in 14.68s =============================
 ```
 
 ---

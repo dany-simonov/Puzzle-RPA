@@ -446,7 +446,29 @@ class Executor:
                 controls["slice"] = sl
         if cmd.metric:
             if cmd.metric != "default" and cmd.metric not in cat:
-                raise ExecError(f"Метрики «{cmd.metric}» нет в таблице.")
+                if cmd.metric in MEASURES and s.fetch:
+                    new_measures = list(ws.measures)
+                    if cmd.metric not in new_measures:
+                        new_measures.append(cmd.metric)
+                    raw_from = s.fetch.get("context_from") or s.fetch.get("date_from")
+                    d_from = date.fromisoformat(raw_from) if isinstance(raw_from, str) else raw_from
+                    raw_to = s.fetch.get("date_to")
+                    d_to = date.fromisoformat(raw_to) if isinstance(raw_to, str) else raw_to
+                    spec = FetchSpec(
+                        dims=list(s.fetch.get("dims", ws.dims)),
+                        measures=new_measures,
+                        date_from=d_from,
+                        date_to=d_to,
+                        filters=dict(s.fetch.get("filters", {})),
+                    )
+                    res = fetch(self.source, spec)
+                    ws = Workspace(res.df, tuple(spec.dims), tuple(new_measures), calc=ws.calc, step_months=ws.step_months)
+                    fetch_meta = dict(s.fetch)
+                    fetch_meta["measures"] = new_measures
+                    s = s.edit(ws=ws, fetch=fetch_meta)
+                    cat = catalog(ws)
+                else:
+                    raise ExecError(f"Метрики «{cmd.metric}» нет в таблице.")
             controls["metric"] = None if cmd.metric == "default" else cmd.metric
         if cmd.granularity:
             controls["granularity"] = cmd.granularity
