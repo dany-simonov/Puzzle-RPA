@@ -154,14 +154,31 @@
 
     // Undo / Redo
     btnUndo.addEventListener('click', async () => {
-      await fetchApi(`/api/session/${sessionId}/undo`, { method: 'POST' });
-      await fetchSessionState();
+      try {
+        const res = await fetchApi(`/api/session/${sessionId}/undo`, { method: 'POST' });
+        if (res.state) renderState(res.state);
+        showToast('Действие отменено', 'info');
+      } catch (err) {
+        showToast('Нечего отменять', 'error');
+      }
     });
 
     btnRedo.addEventListener('click', async () => {
-      await fetchApi(`/api/session/${sessionId}/redo`, { method: 'POST' });
-      await fetchSessionState();
+      try {
+        const res = await fetchApi(`/api/session/${sessionId}/redo`, { method: 'POST' });
+        if (res.state) renderState(res.state);
+        showToast('Действие повторено', 'info');
+      } catch (err) {
+        showToast('Нечего повторять', 'error');
+      }
     });
+
+    const btnResetEmptyPeriod = document.getElementById('btn-reset-empty-period');
+    if (btnResetEmptyPeriod) {
+      btnResetEmptyPeriod.addEventListener('click', () => {
+        sendMessage('Собери дашборд по продажам: план-факт по регионам и торговым точкам за последний год');
+      });
+    }
 
     btnNewChat.addEventListener('click', () => {
       sessionStorage.removeItem('puzzle_bi_sid');
@@ -442,23 +459,33 @@
       }
     });
 
-    // Clear all filters
-    btnClearFilters.addEventListener('click', async () => {
-      activeFilters = { region: [], outlet: [], product: [], contract: [] };
-      filterSelections.region.clear();
-      filterSelections.outlet.clear();
-      filterSelections.product.clear();
-      filterSelections.contract.clear();
-      filterSelectAllActive.region = false;
-      filterSelectAllActive.outlet = false;
-      filterSelectAllActive.product = false;
-      filterSelectAllActive.contract = false;
+    // Clear all filters (BUG-11)
+    async function resetAllFilters() {
+      ['region', 'outlet', 'product', 'contract'].forEach((d) => {
+        activeFilters[d] = [];
+        filterSelections[d].clear();
+        filterSelectAllActive[d] = false;
+        const msBox = document.getElementById('ms-' + d);
+        if (msBox) {
+          const labelEl = msBox.querySelector('.ms-selected-text');
+          const defaultTitles = { region: 'Все регионы', outlet: 'Все торговые точки', product: 'Все продукты', contract: 'Все договоры' };
+          if (labelEl) labelEl.innerText = defaultTitles[d] || 'Все';
+          const searchInput = msBox.querySelector('.ms-search-input');
+          if (searchInput) searchInput.value = '';
+          msBox.querySelectorAll('.ms-checkbox').forEach((chk) => {
+            chk.checked = false;
+          });
+        }
+      });
       if (typeof ClientDataEngine !== 'undefined') {
         ClientDataEngine.applyInstantKPIs(activeFilters);
       }
       renderActiveFilterChips();
       await updateControls({ clear_filters: ['*'] });
-    });
+    }
+    window.resetAllFilters = resetAllFilters;
+
+    btnClearFilters.addEventListener('click', resetAllFilters);
 
     // Slice Switchers (Pills)
     sliceSwitchers.querySelectorAll('.pill').forEach((pill) => {
@@ -539,34 +566,43 @@
       };
     }
 
-    // Chart Tools: Expand / Collapse and Remove
+    // Chart Tools: Expand to Fullscreen (BUG-09) and Remove
     document.querySelectorAll('[data-expand]').forEach((btn) => {
       btn.onclick = () => {
         const slot = btn.getAttribute('data-expand');
         const card = document.getElementById(`chart-slot-${slot}-card`);
         if (card) {
-          const isFull = card.classList.toggle('full-width');
+          const isFull = card.classList.toggle('fullscreen-chart-card');
           btn.innerHTML = isFull
             ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>'
             : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
-          btn.title = isFull ? 'Свернуть' : 'Развернуть на всю ширину';
-          if (isFull) {
-            card.dataset.prevWidth = card.style.width;
-            card.style.width = '100%';
-          } else {
-            card.style.width = card.dataset.prevWidth || '';
-          }
+          btn.title = isFull ? 'Свернуть' : 'Развернуть на весь экран';
           const targetDiv = document.getElementById(`chart-slot-${slot}`);
           if (targetDiv && window.Plotly && targetDiv.data) {
-            setTimeout(() => Plotly.Plots.resize(targetDiv), 80);
+            setTimeout(() => Plotly.Plots.resize(targetDiv), 100);
           }
         }
       };
     });
 
+    // Close fullscreen chart on Esc
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const fullCard = document.querySelector('.chart-wrapper.fullscreen-chart-card');
+        if (fullCard) {
+          fullCard.classList.remove('fullscreen-chart-card');
+          const chartDiv = fullCard.querySelector('.chart-plotly');
+          if (chartDiv && window.Plotly) setTimeout(() => Plotly.Plots.resize(chartDiv), 100);
+        }
+      }
+    });
+
     document.querySelectorAll('[data-remove]').forEach((btn) => {
       btn.onclick = () => {
         const slot = btn.getAttribute('data-remove');
+        const card = document.getElementById(`chart-slot-${slot}-card`);
+        if (card) card.style.display = 'none';
+        showToast(`График ${slot} удален с холста`, 'info');
         sendMessage(`Убери ${slot} график`);
       };
     });
@@ -728,7 +764,11 @@
         showToast(errEv.message || 'Ошибка применения фильтров', 'error');
       }
       if (res.state) {
-        renderState(res.state, true);
+        if (!res.state.has_dashboard && currentState && currentState.has_dashboard) {
+          console.warn('Retaining active dashboard state on control update');
+        } else {
+          renderState(res.state, true);
+        }
       }
     } catch (e) {
       console.error('Failed to update controls', e);
@@ -785,6 +825,35 @@
           html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta.title)}»</strong> (v${ev.meta.version}).</div>`;
         } else if (ev.type === 'calc') {
           html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
+        } else if (ev.type === 'dashboards') {
+          const items = ev.items || [];
+          if (items.length > 0) {
+            html += `
+              <div class="msg-dashboards-card">
+                <div style="font-weight:600;margin-bottom:8px;font-size:13px;color:#1E293B;">Ваши сохранённые дашборды (${items.length}):</div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${items.map((it) => `
+                    <div class="msg-dash-item">
+                      <div>
+                        <strong style="color:#0F172A;font-size:13px;">${escapeHtml(it.title)}</strong>
+                        <div style="font-size:11px;color:#64748B;">v${it.version || 1} • ${new Date(it.updated_at).toLocaleDateString('ru-RU')}</div>
+                      </div>
+                      <button class="btn btn-sm btn-primary" onclick="window.openDashboardById('${escapeHtml(it.id)}')">
+                        Открыть
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          } else {
+            html += `
+              <div class="msg-hint">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/></svg>
+                У вас пока нет сохранённых дашбордов. Напишите <em>«Сохрани дашборд [Название]»</em>, чтобы зафиксировать текущий отчёт.
+              </div>
+            `;
+          }
         }
       });
     }
@@ -811,9 +880,9 @@
       ClientDataEngine.init(state);
     }
 
-    // Update Undo / Redo buttons
-    btnUndo.disabled = !state.history || state.history.length <= 1;
-    btnRedo.disabled = false;
+    // Update Undo / Redo buttons (BUG-10)
+    btnUndo.disabled = !state.can_undo;
+    btnRedo.disabled = !state.can_redo;
 
     if (!state.has_dashboard) {
       canvasEmpty.style.display = 'flex';
@@ -829,6 +898,21 @@
     canvasMetaHeader.style.display = 'flex';
     canvasDashTitle.innerText = state.title || 'Дашборд';
     canvasDashPeriod.innerText = state.period_label || 'Весь период';
+
+    // Graceful Empty Data Alert (BUG-06)
+    const emptyDataAlert = document.getElementById('empty-data-alert');
+    const emptyDataText = document.getElementById('empty-data-text');
+    const isZeroData = Boolean(state.table_preview && state.table_preview.total_rows === 0);
+    if (emptyDataAlert) {
+      if (isZeroData) {
+        emptyDataAlert.style.display = 'flex';
+        if (emptyDataText) {
+          emptyDataText.innerText = `За ${state.period_label || 'выбранный период'} данных не найдено (0 строк).`;
+        }
+      } else {
+        emptyDataAlert.style.display = 'none';
+      }
+    }
 
     // Sync activeFilters & filterSelections from server controls
     const ctrlFilters = (state.controls && state.controls.filters) || {};
@@ -1034,24 +1118,7 @@
     if (totalFiltersCount > 0) {
       bar.style.display = 'flex';
       if (btnReset) {
-        btnReset.onclick = async () => {
-          ['region', 'outlet', 'product', 'contract'].forEach((d) => {
-            activeFilters[d] = [];
-            filterSelections[d].clear();
-            filterSelectAllActive[d] = false;
-            const msBox = document.getElementById('ms-' + d);
-            if (msBox) {
-              const labelEl = msBox.querySelector('.ms-selected-text');
-              const defaultTitles = { region: 'Все регионы', outlet: 'Все торговые точки', product: 'Все продукты', contract: 'Все договоры' };
-              if (labelEl) labelEl.innerText = defaultTitles[d] || 'Все';
-            }
-          });
-          if (typeof ClientDataEngine !== 'undefined') {
-            ClientDataEngine.applyInstantKPIs(activeFilters);
-          }
-          renderActiveFilterChips();
-          await updateControls({ clear_filters: ['*'] });
-        };
+        btnReset.onclick = resetAllFilters;
       }
     } else {
       bar.style.display = 'none';
@@ -1554,60 +1621,159 @@
     });
   }
 
-  // ================= Table Preview Rendering =================
+  // ================= Table State, Sorting & Pagination (BUG-12, BUG-13, BUG-14) =================
+  let currentTableData = null;
+  let tableCurrentPage = 1;
+  let tablePageSize = 25;
+  let tableSortColumn = null;
+  let tableSortDir = 'asc';
+
+  function formatTableCell(val, col) {
+    if (val === null || val === undefined || val === '') return '—';
+    const isNum = typeof val === 'number';
+    if (!isNum) return String(val);
+
+    const name = String(col.name || '').toLowerCase();
+    const isPercent = col.fmt === 'percent' || name.includes('pct') || name.includes('exec') || name.includes('share') || name.includes('доля');
+    const isMoney = col.fmt === 'money' || col.unit === 'rub' || name.includes('amount') || name.includes('fact') || name.includes('plan') || name.includes('diff') || name.includes('disc');
+    const isInt = col.fmt === 'int' || col.unit === 'pcs' || col.unit === 'cnt' || name.includes('cnt') || name.includes('count') || Number.isInteger(val);
+
+    if (isPercent) {
+      return Number(val).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+    }
+    if (isMoney) {
+      return Math.round(Number(val)).toLocaleString('ru-RU') + '\u00A0₽';
+    }
+    if (isInt && Math.abs(val) >= 1) {
+      return Math.round(Number(val)).toLocaleString('ru-RU');
+    }
+    return Number(val).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+
   function renderTable(table) {
+    currentTableData = table;
     const thead = document.getElementById('data-table-head');
     const tbody = document.getElementById('data-table-body');
     const infoText = document.getElementById('table-info-text');
+    const pagBar = document.getElementById('table-pagination-bar');
+    const pagInfo = document.getElementById('table-pagination-info');
+    const btnPrev = document.getElementById('btn-table-prev');
+    const btnNext = document.getElementById('btn-table-next');
+    const pageIndicator = document.getElementById('table-page-indicator');
+    const btnLoadMore = document.getElementById('btn-table-load-more');
 
     if (!table || !table.rows || table.rows.length === 0) {
       thead.innerHTML = '';
       tbody.innerHTML = '<tr><td style="padding:20px;text-align:center;color:var(--text-muted)">Таблица пуста</td></tr>';
       tableRowsBadge.innerText = '0';
+      if (pagBar) pagBar.style.display = 'none';
       return;
     }
 
+    if (pagBar) pagBar.style.display = 'flex';
     const totalRowsCount = table.total_rows || table.rows.length;
     tableRowsBadge.innerText = totalRowsCount.toLocaleString('ru-RU');
-    infoText.innerText = `Показано ${table.rows.length} из ${totalRowsCount.toLocaleString('ru-RU')} строк плоской витрины`;
 
-    // Headers with calc badge and alignment
+    // Sorting logic (BUG-13)
+    let sortedRows = [...table.rows];
+    if (tableSortColumn) {
+      sortedRows.sort((a, b) => {
+        let va = a[tableSortColumn];
+        let vb = b[tableSortColumn];
+        if (va === null || va === undefined) return 1;
+        if (vb === null || vb === undefined) return -1;
+        if (typeof va === 'number' && typeof vb === 'number') {
+          return tableSortDir === 'asc' ? va - vb : vb - va;
+        }
+        return tableSortDir === 'asc'
+          ? String(va).localeCompare(String(vb), 'ru')
+          : String(vb).localeCompare(String(va), 'ru');
+      });
+    }
+
+    const totalPages = Math.max(1, Math.ceil(sortedRows.length / tablePageSize));
+    if (tableCurrentPage > totalPages) tableCurrentPage = totalPages;
+    if (tableCurrentPage < 1) tableCurrentPage = 1;
+
+    const startIdx = (tableCurrentPage - 1) * tablePageSize;
+    const endIdx = Math.min(sortedRows.length, startIdx + tablePageSize);
+    const visibleSlice = sortedRows.slice(startIdx, endIdx);
+
+    infoText.innerText = `Плоская витрина: ${totalRowsCount.toLocaleString('ru-RU')} строк всего (загружено ${table.rows.length})`;
+    if (pagInfo) {
+      pagInfo.innerText = `Показано ${startIdx + 1}–${endIdx} из ${table.rows.length} строк`;
+    }
+    if (pageIndicator) {
+      pageIndicator.innerText = `Стр. ${tableCurrentPage} из ${totalPages}`;
+    }
+    if (btnPrev) btnPrev.disabled = tableCurrentPage <= 1;
+    if (btnNext) btnNext.disabled = tableCurrentPage >= totalPages;
+
+    // Headers with calc badge, sorting arrow and alignment
     thead.innerHTML = `<tr>${table.columns.map((c) => {
       const isNum = c.role === 'measure' || c.role === 'calc' || c.fmt === 'money' || c.fmt === 'percent' || c.fmt === 'int';
       const isCalc = c.role === 'calc';
+      const isSorted = tableSortColumn === c.name;
+      const arrow = isSorted ? (tableSortDir === 'asc' ? '<span class="sort-arrow">▲</span>' : '<span class="sort-arrow">▼</span>') : '';
       const cls = `${isNum ? 'num-head' : ''} ${isCalc ? 'calc-col-head' : ''}`.trim();
       const calcBadge = isCalc ? ' <span style="font-size:9.5px;padding:1px 5px;background:#10B981;color:#fff;border-radius:4px;vertical-align:middle;font-weight:700;">calc</span>' : '';
-      return `<th class="${cls}">${escapeHtml(c.label || c.name)}${calcBadge}</th>`;
+      return `<th class="${cls}" data-col="${escapeHtml(c.name)}" title="Нажмите для сортировки">${escapeHtml(c.label || c.name)}${calcBadge}${arrow}</th>`;
     }).join('')}</tr>`;
 
-    // Rows with currency and percent formatting
-    tbody.innerHTML = table.rows
+    // Bind sorting header clicks
+    thead.querySelectorAll('th').forEach((th) => {
+      th.onclick = () => {
+        const col = th.getAttribute('data-col');
+        if (tableSortColumn === col) {
+          tableSortDir = tableSortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          tableSortColumn = col;
+          tableSortDir = 'desc';
+        }
+        renderTable(currentTableData);
+      };
+    });
+
+    // Rows with consistent Intl formatting (BUG-14)
+    tbody.innerHTML = visibleSlice
       .map((row) => {
         return `<tr>${table.columns
           .map((c) => {
             const val = row[c.name];
             const isNum = typeof val === 'number';
             const isCalc = c.role === 'calc';
-            let formatted = val;
-            if (val === null || val === undefined) {
-              formatted = '—';
-            } else if (isNum) {
-              if (c.fmt === 'percent' || (typeof c.name === 'string' && (c.name.includes('pct') || c.name.includes('exec')))) {
-                formatted = val.toFixed(1) + '%';
-              } else if (c.fmt === 'money' || c.unit === 'rub' || (typeof c.name === 'string' && (c.name.includes('amount') || c.name.includes('fact') || c.name.includes('plan')))) {
-                formatted = Math.round(val).toLocaleString('ru-RU') + '\u00A0₽';
-              } else if (c.fmt === 'int' || c.unit === 'pcs' || c.unit === 'cnt') {
-                formatted = Math.round(val).toLocaleString('ru-RU');
-              } else {
-                formatted = val.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-              }
-            }
+            const formatted = formatTableCell(val, c);
             const cls = `${isNum ? 'num-cell' : ''} ${isCalc ? 'calc-col-cell' : ''}`.trim();
             return `<td class="${cls}">${escapeHtml(String(formatted))}</td>`;
           })
           .join('')}</tr>`;
       })
       .join('');
+
+    // Pagination button event handlers (BUG-12)
+    if (btnPrev) {
+      btnPrev.onclick = () => {
+        if (tableCurrentPage > 1) {
+          tableCurrentPage--;
+          renderTable(currentTableData);
+        }
+      };
+    }
+    if (btnNext) {
+      btnNext.onclick = () => {
+        if (tableCurrentPage < totalPages) {
+          tableCurrentPage++;
+          renderTable(currentTableData);
+        }
+      };
+    }
+    if (btnLoadMore) {
+      btnLoadMore.onclick = () => {
+        tablePageSize = tablePageSize === 25 ? 50 : (tablePageSize === 50 ? 100 : 25);
+        btnLoadMore.innerText = tablePageSize === 100 ? 'По 25 строк' : `По ${tablePageSize === 25 ? 50 : 100} строк`;
+        renderTable(currentTableData);
+      };
+    }
   }
 
   // ================= Demo Prompts Chips =================

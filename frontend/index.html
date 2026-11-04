@@ -289,6 +289,15 @@
 
         <!-- Populated Dashboard Canvas -->
         <div class="dashboard-content" id="dashboard-content" style="display: none;">
+          <!-- Empty Data Alert (for future/empty periods like 2035) -->
+          <div class="empty-data-alert" id="empty-data-alert" style="display: none;">
+            <div class="empty-data-message">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span id="empty-data-text">За выбранный период данных не найдено (0 строк).</span>
+            </div>
+            <button class="btn btn-sm btn-primary" id="btn-reset-empty-period">Сбросить период на последний год</button>
+          </div>
+
           <!-- 1. KPI Cards Grid -->
           <div class="kpi-grid" id="kpi-grid"></div>
 
@@ -507,6 +516,22 @@
               <thead id="data-table-head"></thead>
               <tbody id="data-table-body"></tbody>
             </table>
+          </div>
+
+          <div class="table-pagination-bar" id="table-pagination-bar">
+            <div class="table-pagination-info" id="table-pagination-info">Показано 1–25 строк</div>
+            <div class="table-pagination-controls">
+              <button class="btn btn-sm btn-secondary" id="btn-table-prev" disabled title="Предыдущая страница">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                Назад
+              </button>
+              <span class="pagination-page-indicator" id="table-page-indicator">Стр. 1 из 1</span>
+              <button class="btn btn-sm btn-secondary" id="btn-table-next" disabled title="Следующая страница">
+                Вперед
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+              <button class="btn btn-sm btn-outline" id="btn-table-load-more" title="Показать ещё строки">Показать ещё 50</button>
+            </div>
           </div>
         </div>
       </div>

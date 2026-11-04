@@ -45,6 +45,14 @@ def get_session(sid: str) -> Session:
     return sessions[sid]
 
 
+def make_session_ui_state(session: Session) -> dict:
+    ui_state = build_ui_state(session.state, source)
+    ui_state["history"] = session.history()
+    ui_state["can_undo"] = session.can_undo()
+    ui_state["can_redo"] = session.can_redo()
+    return ui_state
+
+
 class ChatRequest(BaseModel):
     session_id: str
     message: str
@@ -81,8 +89,7 @@ async def chat_endpoint(req: ChatRequest):
         plan, source_name = llm_compiler.compile(user_text, session.state, preferred_model=req.model)
     except audit.GuardrailError as e:
         audit.audit("blocked", session.id, command="chat", **e.public(), input=user_text[:300])
-        ui_state = build_ui_state(session.state, source)
-        ui_state["history"] = session.history()
+        ui_state = make_session_ui_state(session)
         return {
             "session_id": session.id,
             "reply": f"Система безопасности Puzzle RPA (Zero Data Leakage): {e.message}",
@@ -103,8 +110,7 @@ async def chat_endpoint(req: ChatRequest):
             pass
 
     # 4. Build UI state
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
+    ui_state = make_session_ui_state(session)
 
     return {
         "session_id": session.id,
@@ -119,9 +125,7 @@ async def chat_endpoint(req: ChatRequest):
 @app.get("/api/session/{sid}/state")
 async def get_state_endpoint(sid: str):
     session = get_session(sid)
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
-    return ui_state
+    return make_session_ui_state(session)
 
 
 @app.get("/api/models")
@@ -158,8 +162,7 @@ async def update_controls_endpoint(sid: str, req: ControlsUpdateRequest):
     plan = m.Plan(commands=[cmd])
     events = executor.run(session, plan, user_text="Обновление фильтров")
     
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
+    ui_state = make_session_ui_state(session)
     return {"events": events, "state": ui_state}
 
 
@@ -168,8 +171,7 @@ async def undo_endpoint(sid: str):
     session = get_session(sid)
     plan = m.Plan(commands=[m.Undo(cmd="UNDO", steps=1)])
     events = executor.run(session, plan, user_text="Отмена")
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
+    ui_state = make_session_ui_state(session)
     return {"events": events, "state": ui_state}
 
 
@@ -178,8 +180,7 @@ async def redo_endpoint(sid: str):
     session = get_session(sid)
     plan = m.Plan(commands=[m.Redo(cmd="REDO")])
     events = executor.run(session, plan, user_text="Повтор")
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
+    ui_state = make_session_ui_state(session)
     return {"events": events, "state": ui_state}
 
 
@@ -219,8 +220,7 @@ async def open_dashboard_endpoint(did: str, sid: str = Query(...)):
     session = get_session(sid)
     plan = m.Plan(commands=[m.OpenDashboard(cmd="OPEN_DASHBOARD", name=did)])
     events = executor.run(session, plan, user_text=f"Открыть дашборд {did}")
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
+    ui_state = make_session_ui_state(session)
     return {"events": events, "state": ui_state}
 
 
@@ -256,8 +256,7 @@ async def restore_draft_endpoint(sid: str = Query(...)):
         raise HTTPException(status_code=404, detail="Черновик не найден")
     restored = store.load_draft(draft_info["session_id"])
     session.commit(restored, "Восстановлен черновик")
-    ui_state = build_ui_state(session.state, source)
-    ui_state["history"] = session.history()
+    ui_state = make_session_ui_state(session)
     return {"state": ui_state}
 
 

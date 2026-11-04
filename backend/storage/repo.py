@@ -159,16 +159,20 @@ class Store:
         return self._meta(r) if r else None
 
     def find(self, name: str, owner: str = "demo") -> list[dict]:
+        clean = (name or "").strip().strip("«»\"' ")
+        by_id = self.get(clean)
+        if by_id:
+            return [by_id]
         items = self.list(owner)
-        low = name.strip().lower().strip("«»\"' ")
-        exact = [i for i in items if i["title"].lower() == low or i["id"] == low]
+        low = clean.lower()
+        exact = [i for i in items if i["title"].lower() == low or i["id"].lower() == low]
         if exact:
             return exact
         part = [i for i in items if low in i["title"].lower()]
         if part:
             return part
-        toks = tokens(name)
-        return [i for i in self.list(owner, name)] if toks else []
+        toks = tokens(clean)
+        return [i for i in self.list(owner, clean)] if toks else []
 
     def load(self, did: str, version: int | None = None) -> State:
         with self._conn() as c:

@@ -144,11 +144,91 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
     if re.fullmatch(r"(повтори|верни|вперед|вернуть)", t):
         return m.Plan(commands=[m.Redo(cmd="REDO")], reply="Повторил отменённое действие.")
 
-    if re.fullmatch(r"(покажи( мои)? дашборды|список дашбордов|мои дашборды)", t):
+    if re.search(r"(?:покажи\s+)?(?:мои\s+|сохран[её]нные\s+)?дашборд[ыа]|список\s+дашбордов|мои\s+дашборды", t):
         return m.Plan(commands=[m.ListDashboards(cmd="LIST_DASHBOARDS")], reply="Вот список ваших сохранённых дашбордов:")
 
     if re.fullmatch(r"(покажи таблицу|таблиц[ау]|выведи данные)", t):
         return m.Plan(commands=[m.ShowTable(cmd="SHOW_TABLE", limit=30)], reply="Вот единая плоская таблица данных:")
+
+    # Remove calculated column (BUG-05) - must precede general deletes
+    if any(w in t for w in ("удали", "убери", "отмени", "скрой")) and any(w in t for w in ("колонк", "столбец", "расчет", "вычислени")):
+        target_col = None
+        if state.ws and state.ws.calc:
+            for c in reversed(state.ws.calc):
+                if c.name in t or c.label.lower() in t:
+                    target_col = c.name
+                    break
+            if not target_col:
+                target_col = state.ws.calc[-1].name
+        if not target_col:
+            target_col = "diff_abs"
+        return m.Plan(
+            commands=[m.RemoveCalcColumn(cmd="REMOVE_CALC_COLUMN", name=target_col)],
+            reply=f"Удалил расчётную колонку «{target_col}» из таблицы.",
+        )
+
+    # Share of total (BUG-02) - must precede region filter!
+    if ("долю" in t or "доля" in t or "доли" in t) and any(w in t for w in ("объем", "итог", "общ", "каждого", "регион")):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="share_pct",
+                    label="Доля в общем объеме, %",
+                    fmt="percent",
+                    formula={"op": "share", "arg": {"op": "col", "name": "fact_amount"}, "within": []},
+                )
+            ],
+            reply="Посчитал долю каждого региона в общем объеме продаж и добавил колонку «Доля в общем объеме, %» в таблицу.",
+        )
+
+    # Cumulative sum (BUG-03)
+    if any(w in t for w in ("накопительн", "нарастающ", "кумулятив")):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="cumulative_fact",
+                    label="Накопительный итог (факт), ₽",
+                    fmt="money",
+                    formula={"op": "cumsum", "arg": {"op": "col", "name": "fact_amount"}},
+                )
+            ],
+            reply="Рассчитал и добавил колонку «Накопительный итог (факт), ₽» в единую таблицу.",
+        )
+
+    # Explicit arithmetic formula (BUG-04)
+    if "(факт - план)" in t or "(fact - plan)" in t or ("факт - план" in t and "план" in t):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="diff_pct",
+                    label="Отклонение от плана, %",
+                    fmt="percent",
+                    formula={
+                        "op": "mul",
+                        "args": [
+                            {
+                                "op": "div",
+                                "args": [
+                                    {
+                                        "op": "sub",
+                                        "args": [
+                                            {"op": "col", "name": "fact_amount"},
+                                            {"op": "col", "name": "plan_amount"},
+                                        ],
+                                    },
+                                    {"op": "col", "name": "plan_amount"},
+                                ],
+                            },
+                            {"op": "const", "value": 100},
+                        ],
+                    },
+                )
+            ],
+            reply="Рассчитал формулу ((факт - план) / план * 100) и добавил колонку «Отклонение от плана, %» в таблицу.",
+        )
 
     m_save = re.match(r"^сохрани( дашборд)?( как| под названием)?\s*[«\"']?([^«\"']+)?[»\"']?$", user_text.strip(), re.IGNORECASE)
     if m_save and "мои" not in t and "список" not in t:

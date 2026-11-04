@@ -26,12 +26,15 @@ def resolve_period(spec: dict | None, anchor: date, first: date) -> Period:
         return Period(_add_months(anchor, -11), anchor, "последний год")
     if kind == "last_n_months":
         n = max(int(spec.get("n", 12)), 1)
-        return Period(_add_months(anchor, -(n - 1)), anchor, f"последние {n} мес.")
+        lbl = f"последние {n // 12} года" if (n == 24 or n == 36 or n == 48) else (f"последние {n // 12} лет" if (n % 12 == 0 and n > 48) else f"последние {n} мес.")
+        return Period(_add_months(anchor, -(n - 1)), anchor, lbl)
     if kind == "ytd":
         return Period(date(anchor.year, 1, 1), anchor, "с начала года")
     if kind == "year":
         y = int(spec["year"])
-        return Period(date(y, 1, 1), min(date(y, 12, 1), anchor), f"{y} год")
+        d_from = date(y, 1, 1)
+        d_to = min(date(y, 12, 1), anchor) if y == anchor.year else date(y, 12, 1)
+        return Period(d_from, d_to, f"{y} год")
     if kind == "range":
         f = date.fromisoformat(spec["from"][:7] + "-01")
         t = date.fromisoformat(spec["to"][:7] + "-01")

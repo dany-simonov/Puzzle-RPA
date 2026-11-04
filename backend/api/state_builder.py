@@ -280,10 +280,10 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
                 "series": {},
             })
 
-    # 4. Table Preview (first 25 rows)
+    # 4. Table Preview (expanded up to 500 rows for rich client-side pagination and sorting)
     table_preview = None
     if df_filtered.height > 0:
-        head = df_filtered.head(25)
+        head = df_filtered.head(500)
         cols = ws.schema()
         rows = []
         for r in head.iter_rows(named=True):
@@ -292,6 +292,13 @@ def build_ui_state(state: State, source: DataSource) -> dict[str, Any]:
             "columns": cols,
             "rows": rows,
             "total_rows": df_filtered.height,
+            "total_unfiltered": ws.base.height,
+        }
+    else:
+        table_preview = {
+            "columns": ws.schema(),
+            "rows": [],
+            "total_rows": 0,
             "total_unfiltered": ws.base.height,
         }
 

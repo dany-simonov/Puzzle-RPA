@@ -2001,4 +2001,109 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Empty Data Alert (e.g. 2035 year or empty filter) */
+.empty-data-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  margin-bottom: 8px;
+  box-shadow: var(--shadow-sm);
+  gap: 12px;
+}
+.empty-data-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Fullscreen Chart Card (BUG-09) */
+.chart-wrapper.fullscreen-chart-card {
+  position: fixed !important;
+  top: 20px !important;
+  left: 20px !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  width: calc(100vw - 40px) !important;
+  height: calc(100vh - 40px) !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  z-index: 99999 !important;
+  box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.45) !important;
+  border: 2px solid var(--primary) !important;
+}
+
+/* Table Pagination Bar & Controls (BUG-12) */
+.table-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #FFFFFF;
+  border-top: 1px solid var(--border-color);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  font-size: 12.5px;
+}
+.table-pagination-info {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.table-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pagination-page-indicator {
+  font-weight: 600;
+  color: #1E293B;
+  padding: 0 6px;
+}
+
+/* Table Header Sorting (BUG-13) */
+.data-table th {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: background 0.15s;
+}
+.data-table th:hover {
+  background: #E2E8F0;
+}
+.sort-arrow {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 11px;
+  opacity: 0.8;
+  vertical-align: middle;
+}
+
+/* Saved Dashboards Chat Cards (BUG-01) */
+.msg-dashboards-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-top: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.msg-dash-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  transition: background 0.15s;
+}
+.msg-dash-item:hover {
+  background: #F1F5F9;
+}
+
 

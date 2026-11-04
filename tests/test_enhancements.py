@@ -326,5 +326,98 @@ def test_slice_options_with_custom_dimension():
     assert "period" not in res
 
 
+def test_stress_bugs_nlu_and_logic(client):
+    from backend.llm.mock_compiler import compile_mock
+    from backend.engine.session import State
+
+    st = State(ws=None)
+
+    # BUG-01: Покажи мои дашборды
+    p1 = compile_mock("Покажи мои дашборды", st)
+    assert p1.commands[0].cmd == "LIST_DASHBOARDS"
+
+    # BUG-02: Посчитай долю каждого региона в общем объеме (НЕ должно ставить фильтр по региону!)
+    p2 = compile_mock("Посчитай долю каждого региона в общем объеме", st)
+    assert p2.commands[0].cmd == "ADD_CALC_COLUMN"
+    assert p2.commands[0].formula["op"] == "share"
+    assert not hasattr(p2.commands[0], "filters")
+
+    # BUG-03: Добавь накопительный итог
+    p3 = compile_mock("Добавь накопительный итог", st)
+    assert p3.commands[0].cmd == "ADD_CALC_COLUMN"
+    assert p3.commands[0].formula["op"] == "cumsum"
+
+    # BUG-04: Посчитай (факт - план) / план * 100
+    p4 = compile_mock("Посчитай (факт - план) / план * 100", st)
+    assert p4.commands[0].cmd == "ADD_CALC_COLUMN"
+    assert p4.commands[0].name == "diff_pct"
+
+    # BUG-05: Удали добавленную колонку (НЕ должно удалять дашборд!)
+    p5 = compile_mock("Удали добавленную колонку", st)
+    assert p5.commands[0].cmd == "REMOVE_CALC_COLUMN"
+
+    # BUG-06: Покажи продажи за 2035 год (пустые данные без падения)
+    p6 = compile_mock("Покажи продажи за 2035 год", st)
+    assert p6.commands[0].period.kind == "year"
+    assert p6.commands[0].period.year == 2035
+
+    # BUG-07: Последние 3 года по скидкам
+    p7 = compile_mock("Покажи по клиентам за последние 3 года, какие скидки делались и почему", st)
+    assert p7.commands[0].period.kind == "last_n_months"
+    assert p7.commands[0].period.n == 36
+
+
+def test_api_e2e_stress_bugs(client):
+    sid = "test_stress_e2e_sid"
+
+    # 1. Собрать план-факт
+    r1 = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Собери дашборд по продажам план-факт за последний год"
+    })
+    assert r1.status_code == 200
+    assert r1.json()["state"]["can_undo"] is True
+
+    # 2. Посчитай долю каждого региона (BUG-02)
+    r2 = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Посчитай долю каждого региона в общем объеме"
+    })
+    assert r2.status_code == 200
+    assert any(c["name"] == "share_pct" for c in r2.json()["state"]["table_preview"]["columns"])
+
+    # 3. Добавь накопительный итог (BUG-03)
+    r3 = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Добавь накопительный итог"
+    })
+    assert r3.status_code == 200
+    assert any(c["name"] == "cumulative_fact" for c in r3.json()["state"]["table_preview"]["columns"])
+
+    # 4. Удали добавленную колонку (BUG-05)
+    r4 = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Удали добавленную колонку"
+    })
+    assert r4.status_code == 200
+    assert not any(c["name"] == "cumulative_fact" for c in r4.json()["state"]["table_preview"]["columns"])
+
+    # 5. Пустой 2035 год (BUG-06)
+    r5 = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Покажи продажи за 2035 год"
+    })
+    assert r5.status_code == 200
+    assert r5.json()["state"]["table_preview"]["total_rows"] == 0
+
+    # 6. Скидки за 3 года (BUG-07)
+    r6 = client.post("/api/chat", json={
+        "session_id": sid,
+        "message": "Покажи по клиентам за последние 3 года, какие скидки делались и почему"
+    })
+    assert r6.status_code == 200
+    assert r6.json()["state"]["has_dashboard"] is True
+
+
 
 

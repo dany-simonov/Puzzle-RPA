@@ -8,7 +8,94 @@ from backend.engine.session import State
 def compile_mock(user_text: str, state: State) -> m.Plan:
     t = user_text.strip().lower()
 
-    # 0. Удаление/скрытие плашек и графиков
+    # 0. Удаление/скрытие плашек, колонок и графиков
+    # Remove calc column (BUG-05) - must precede general deletes
+    if any(w in t for w in ("удали", "убери", "отмени", "скрой")) and any(w in t for w in ("колонк", "столбец", "расчет", "вычислени")):
+        target_col = None
+        if state.ws and state.ws.calc:
+            for c in reversed(state.ws.calc):
+                if c.name in t or c.label.lower() in t:
+                    target_col = c.name
+                    break
+            if not target_col:
+                target_col = state.ws.calc[-1].name
+        if not target_col:
+            target_col = "diff_abs"
+        return m.Plan(
+            commands=[m.RemoveCalcColumn(cmd="REMOVE_CALC_COLUMN", name=target_col)],
+            reply=f"Удалил расчётную колонку «{target_col}» из таблицы.",
+        )
+
+    # List dashboards (BUG-01)
+    if re.search(r"(?:покажи\s+)?(?:мои\s+|сохран[её]нные\s+)?дашборд[ыа]|список\s+дашбордов|мои\s+дашборды", t):
+        return m.Plan(
+            commands=[m.ListDashboards(cmd="LIST_DASHBOARDS")],
+            reply="Вот список ваших сохранённых дашбордов:",
+        )
+
+    # Share of total (BUG-02) - must precede region filter
+    if ("долю" in t or "доля" in t or "доли" in t) and any(w in t for w in ("объем", "итог", "общ", "каждого", "регион")):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="share_pct",
+                    label="Доля в общем объеме, %",
+                    fmt="percent",
+                    formula={"op": "share", "arg": {"op": "col", "name": "fact_amount"}, "within": []},
+                )
+            ],
+            reply="Посчитал долю каждого региона в общем объеме продаж и добавил колонку «Доля в общем объеме, %» в таблицу.",
+        )
+
+    # Cumulative sum (BUG-03)
+    if any(w in t for w in ("накопительн", "нарастающ", "кумулятив")):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="cumulative_fact",
+                    label="Накопительный итог (факт), ₽",
+                    fmt="money",
+                    formula={"op": "cumsum", "arg": {"op": "col", "name": "fact_amount"}},
+                )
+            ],
+            reply="Рассчитал и добавил колонку «Накопительный итог (факт), ₽» в единую таблицу.",
+        )
+
+    # Explicit arithmetic formula (BUG-04)
+    if "(факт - план)" in t or "(fact - plan)" in t or ("факт - план" in t and "план" in t):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="diff_pct",
+                    label="Отклонение от плана, %",
+                    fmt="percent",
+                    formula={
+                        "op": "mul",
+                        "args": [
+                            {
+                                "op": "div",
+                                "args": [
+                                    {
+                                        "op": "sub",
+                                        "args": [
+                                            {"op": "col", "name": "fact_amount"},
+                                            {"op": "col", "name": "plan_amount"},
+                                        ],
+                                    },
+                                    {"op": "col", "name": "plan_amount"},
+                                ],
+                            },
+                            {"op": "const", "value": 100},
+                        ],
+                    },
+                )
+            ],
+            reply="Рассчитал формулу ((факт - план) / план * 100) и добавил колонку «Отклонение от плана, %» в таблицу.",
+        )
+
     m_kpi = re.search(r"(убери|удали|скрой)\s+(плашку|карточку|кпи|kpi)\s+(.+)", t)
     if m_kpi:
         target = m_kpi.group(3).strip()
@@ -27,7 +114,19 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
     # 1. Запрос на план-факт дашборд
     if "план" in t and "факт" in t or "продаж" in t and ("собери" in t or "покажи" in t or "дашборд" in t):
         period_kind = "last_year"
-        if "квартал" in t:
+        period_n = 12
+        year_num = None
+
+        m_yr = re.search(r"(\b20\d{2}\b)\s*г(?:од)?", t) or re.search(r"за\s*(\b20\d{2}\b)", t)
+        if m_yr:
+            period_kind = "year"
+            year_num = int(m_yr.group(1))
+
+        m_ny = re.search(r"(?:за\s+)?(?:последние\s+)?(\d+)\s*(?:год|года|лет)", t)
+        if m_ny and not m_yr:
+            period_kind = "last_n_months"
+            period_n = int(m_ny.group(1)) * 12
+        elif "квартал" in t:
             period_kind = "last_quarter"
         elif "месяц" in t:
             period_kind = "last_month"
@@ -41,30 +140,47 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
                 cmd="FETCH_BASE_TABLE",
                 dims=dims,
                 measures=["plan_amount", "fact_amount"],
-                period=m.PeriodSpec(kind=period_kind),
+                period=m.PeriodSpec(kind=period_kind, year=year_num, n=period_n),
             ),
-            m.BuildDashboard(cmd="BUILD_DASHBOARD", title="План-факт продаж"),
+            m.BuildDashboard(cmd="BUILD_DASHBOARD", title=f"План-факт продаж за {year_num} год" if year_num else "План-факт продаж"),
         ]
         return m.Plan(
             commands=cmds,
-            reply="Выгрузил данные и построил дашборд план-факта продаж.",
+            reply=f"Выгрузил данные за {year_num} год и построил дашборд." if year_num else "Выгрузил данные и построил дашборд план-факта продаж.",
             summary_template="План за выбранный период {{exec_verb}} на {{kpi_exec_pct}}%: факт {{kpi_fact}} при плане {{kpi_plan}} (отклонение {{kpi_diff_abs}}). Лидер по продажам — {{top_name}} ({{top_value}}). Динамика к прошлому периоду: {{dynamics_word}} {{kpi_dynamics_pct}}.",
         )
 
-    # 2. Запрос по скидкам
+    # 2. Запрос по скидкам (BUG-07)
     if "скидк" in t and ("покажи" in t or "собери" in t or "дашборд" in t or "клиент" in t):
+        period_kind = "last_year"
+        period_n = 12
+        year_num = None
+
+        m_yr = re.search(r"(\b20\d{2}\b)\s*г(?:од)?", t) or re.search(r"за\s*(\b20\d{2}\b)", t)
+        if m_yr:
+            period_kind = "year"
+            year_num = int(m_yr.group(1))
+
+        m_ny = re.search(r"(?:за\s+)?(?:последние\s+)?(\d+)\s*(?:год|года|лет)", t)
+        if m_ny and not m_yr:
+            period_kind = "last_n_months"
+            period_n = int(m_ny.group(1)) * 12
+        elif "квартал" in t:
+            period_kind = "last_quarter"
+
+        dims = ["period", "region", "client", "reason", "outlet", "product", "contract"]
         cmds = [
             m.FetchBaseTable(
                 cmd="FETCH_BASE_TABLE",
-                dims=["period", "region", "client", "reason"],
+                dims=dims,
                 measures=["fact_amount", "discount_amount"],
-                period=m.PeriodSpec(kind="last_year"),
+                period=m.PeriodSpec(kind=period_kind, year=year_num, n=period_n),
             ),
-            m.BuildDashboard(cmd="BUILD_DASHBOARD", title="Анализ скидок", preset="discounts"),
+            m.BuildDashboard(cmd="BUILD_DASHBOARD", title=f"Анализ скидок за последние {period_n // 12} года" if (period_kind == "last_n_months" and period_n >= 24) else "Анализ скидок", preset="discounts"),
         ]
         return m.Plan(
             commands=cmds,
-            reply="Выгрузил журнал скидок и построил аналитический дашборд.",
+            reply=f"Выгрузил журнал скидок за последние {period_n // 12} года и построил аналитический дашборд." if (period_kind == "last_n_months" and period_n >= 24) else "Выгрузил журнал скидок и построил аналитический дашборд.",
             summary_template="За период предоставлено скидок на {{kpi_discount}}. Больше всего скидок — {{top_discount_name}} ({{top_discount_value}}).",
         )
 
@@ -287,7 +403,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
 
     # 11. Удаление дашборда
     m_del = re.search(r"удали( дашборд)?\s*[«\"']?([^«\"']+)?[»\"']?$", t)
-    if m_del and m_del.group(2) and "таблиц" not in t and "баз" not in t and "график" not in t and "плашк" not in t:
+    if m_del and m_del.group(2) and not any(w in t for w in ("таблиц", "баз", "график", "плашк", "колонк", "столбец", "расчет", "вычислени")):
         name = m_del.group(2).strip()
         return m.Plan(
             commands=[m.DeleteDashboard(cmd="DELETE_DASHBOARD", name=name)],

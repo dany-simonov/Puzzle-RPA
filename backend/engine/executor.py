@@ -310,7 +310,7 @@ class Executor:
         spec = FetchSpec(dims, measures, context_from, per.date_to, filters)
         res = fetch(self.source, spec)
         if res.df.height == 0:
-            raise ExecError("По этому запросу данных нет. Попробуйте другой период или фильтры.", "ERR_EMPTY")
+            events.append({"type": "empty_data", "period": per.label, "message": f"За {per.label} данных не найдено (0 строк)."})
         ws = Workspace(res.df, tuple(dims), tuple(measures))
         controls = {"filters": {}, "slice": None, "metric": None, "granularity": "month", "view": "abs"}
         if "period" in dims and context_from != per.date_from:
