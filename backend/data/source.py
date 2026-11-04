@@ -36,6 +36,11 @@ class DataSource:
             build_warehouse(target=Path(path))
         self.path = Path(path)
         self.con = duckdb.connect(str(self.path), read_only=True)
+        try:
+            self.con.execute("PRAGMA memory_limit='256MB'")
+            self.con.execute("PRAGMA threads=2")
+        except Exception:
+            pass
         self._lock = threading.Lock()
         self._dicts: dict[str, list[str]] = {}
 

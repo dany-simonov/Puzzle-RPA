@@ -51,6 +51,9 @@ sessions: dict[str, Session] = {}
 
 
 def get_session(sid: str) -> Session:
+    if len(sessions) > 50:
+        for old_sid in list(sessions.keys())[:10]:
+            sessions.pop(old_sid, None)
     if sid not in sessions:
         sessions[sid] = Session(sid)
     return sessions[sid]

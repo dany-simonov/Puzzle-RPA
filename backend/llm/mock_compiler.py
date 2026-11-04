@@ -32,7 +32,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             commands=[
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "contract"],
+                    dims=["period", "region", "outlet"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind="last_year", n=12),
                 ),
@@ -48,7 +48,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             commands=[
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "contract"],
+                    dims=["period", "region", "outlet"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind="last_quarter", n=3),
                 ),
@@ -64,7 +64,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             commands=[
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "contract"],
+                    dims=["period", "product"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind="last_month", n=1),
                 ),
@@ -307,9 +307,17 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
         elif "месяц" in t:
             period_kind = "last_month"
 
-        dims = ["period", "region", "outlet", "product", "contract"]
-        if "клиент" in t:
+        dims = ["period", "region"]
+        if "точк" in t or "магазин" in t or "outlet" in t:
+            dims.append("outlet")
+        if "продукт" in t or "товар" in t:
+            dims.append("product")
+        if "клиент" in t or "контрагент" in t:
             dims.append("client")
+        if "договор" in t or "контракт" in t:
+            dims.append("contract")
+        if len(dims) == 2:
+            dims.append("outlet")
 
         cmds = [
             m.FetchBaseTable(
@@ -411,7 +419,7 @@ def compile_mock(user_text: str, state: State) -> m.Plan:
             cmds = [
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "client", "contract"],
+                    dims=["period", "region", "outlet"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind=period_kind, year=year_num, n=period_n),
                 ),

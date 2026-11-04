@@ -19,6 +19,8 @@ def normalize(node):
     if not isinstance(node, dict) or "op" not in node:
         raise FormulaError("Узел формулы должен быть объектом с полем op")
     op = node["op"]
+    if op == "lit":
+        return {"op": "const", "value": node.get("value")}
     if op == "pct_change":
         arg = normalize(node["arg"])
         lag = {"op": "lag", "arg": arg, "n": node.get("n", 1), "unit": node.get("unit", "period")}

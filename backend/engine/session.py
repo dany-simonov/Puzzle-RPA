@@ -85,7 +85,11 @@ class Session:
     def commit(self, new: State, label: str) -> State:
         new = new.edit(label=label)
         self.states = self.states[: self.ptr + 1] + [new]
-        self.ptr += 1
+        if len(self.states) > 10:
+            self.states = self.states[-10:]
+            self.ptr = len(self.states) - 1
+        else:
+            self.ptr += 1
         return new
 
     def can_undo(self) -> bool:

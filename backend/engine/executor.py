@@ -292,14 +292,12 @@ class Executor:
         measures = list(dict.fromkeys(norm_measure(x) for x in cmd.measures))
         if not measures:
             raise ExecError("Не указано, какие показатели выгружать.")
-        # Ensure core slice dimensions are loaded into OBT for rich interactive slicing and filtering
-        core_dims = ["region", "outlet", "product", "client", "contract"]
-        if "discount_amount" in measures or "discount_cnt" in measures or "скидк" in (user_text or "").lower():
-            if "reason" not in core_dims:
-                core_dims.append("reason")
-        for extra_dim in core_dims:
-            if extra_dim not in dims:
-                dims.append(extra_dim)
+        # For discount analysis, ensure client and reason dimensions are loaded into table
+        is_discount = "discount_amount" in measures or "discount_cnt" in measures or "скидк" in (user_text or "").lower()
+        if is_discount:
+            for extra in ["client", "reason"]:
+                if extra not in dims:
+                    dims.append(extra)
         anchor, first = self.source.max_fact_month(), self.source.min_fact_month()
         per = resolve_period(cmd.period.as_dict() if cmd.period else None, anchor, first)
         filters = {}
@@ -444,9 +442,28 @@ class Executor:
                         controls["filters"].pop(d, None)
         if cmd.slice:
             sl = norm_dim(cmd.slice)
-            if sl in presets.slice_options(list(ws.dims)):
-                controls["slice"] = sl
-            elif sl in presets.SLICE_ORDER or sl in DIMS:
+            if sl not in ws.dims and s.fetch:
+                new_dims = list(ws.dims)
+                if sl not in new_dims:
+                    new_dims.append(sl)
+                raw_from = s.fetch.get("context_from") or s.fetch.get("date_from")
+                d_from = date.fromisoformat(raw_from) if isinstance(raw_from, str) else raw_from
+                raw_to = s.fetch.get("date_to")
+                d_to = date.fromisoformat(raw_to) if isinstance(raw_to, str) else raw_to
+                spec = FetchSpec(
+                    dims=new_dims,
+                    measures=list(ws.measures),
+                    date_from=d_from,
+                    date_to=d_to,
+                    filters=dict(s.fetch.get("filters", {})),
+                )
+                res = fetch(self.source, spec)
+                ws = Workspace(res.df, tuple(new_dims), tuple(ws.measures), calc=ws.calc, step_months=ws.step_months)
+                fetch_meta = dict(s.fetch)
+                fetch_meta["dims"] = new_dims
+                s = s.edit(ws=ws, fetch=fetch_meta)
+                cat = catalog(ws)
+            if sl in presets.slice_options(list(ws.dims)) or sl in presets.SLICE_ORDER or sl in DIMS:
                 controls["slice"] = sl
         if cmd.metric:
             if cmd.metric != "default" and cmd.metric not in cat:

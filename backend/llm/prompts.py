@@ -144,7 +144,7 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
             commands=[
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "contract"],
+                    dims=["period", "region", "outlet"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind="last_year", n=12),
                 ),
@@ -160,7 +160,7 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
             commands=[
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "contract"],
+                    dims=["period", "region", "outlet"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind="last_quarter", n=3),
                 ),
@@ -176,7 +176,7 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
             commands=[
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "contract"],
+                    dims=["period", "product"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind="last_month", n=1),
                 ),
@@ -423,7 +423,7 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
             cmds = [
                 m.FetchBaseTable(
                     cmd="FETCH_BASE_TABLE",
-                    dims=["period", "region", "outlet", "product", "client", "contract"],
+                    dims=["period", "region", "outlet"],
                     measures=["plan_amount", "fact_amount"],
                     period=m.PeriodSpec(kind=period_kind, year=year_num, n=period_n),
                 ),
@@ -455,6 +455,33 @@ def fast_path(user_text: str, state: State) -> m.Plan | None:
         return m.Plan(
             commands=[m.OpenDashboard(cmd="OPEN_DASHBOARD", name=name)],
             reply=f"Открываю дашборд «{name}»...",
+        )
+
+    # 4. Вычисление: процент выполнения плана
+    if ("процент" in t or "выполнен" in t or "выполнение" in t) and any(w in t for w in ("добавь", "колонк", "столбец", "посчитай", "рассчитай", "вычисли", "%")):
+        return m.Plan(
+            commands=[
+                m.AddCalcColumn(
+                    cmd="ADD_CALC_COLUMN",
+                    name="execution_pct",
+                    label="Выполнение плана, %",
+                    fmt="percent",
+                    formula={
+                        "op": "mul",
+                        "args": [
+                            {
+                                "op": "div",
+                                "args": [
+                                    {"op": "col", "name": "fact_amount"},
+                                    {"op": "col", "name": "plan_amount"},
+                                ],
+                            },
+                            {"op": "const", "value": 100},
+                        ],
+                    },
+                )
+            ],
+            reply="Добавил колонку «Выполнение плана, %» в единую таблицу.",
         )
 
     # NEW-03: Sort TOP by execution percentage and rebind Chart 3
