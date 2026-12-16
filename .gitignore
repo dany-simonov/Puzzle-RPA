@@ -17,10 +17,9 @@ node_modules/
 /storage/
 *.parquet
 *.duckdb
-Sk students data.zip
+*.zip
 
 # Прочее
-docx_extracted.txt
 .idea/
 .vscode/
 *.log
@@ -32,5 +31,3 @@ docx_extracted.txt
 # Личные и временные документы
 *.pdf
 *.docx
-Case.txt
-DOCKER_FIX.txt
