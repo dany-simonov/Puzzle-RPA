@@ -25,6 +25,7 @@ docx_extracted.txt
 .vscode/
 *.log
 *.png
+!frontend/favicon.png
 *.jpg
 *.jpeg
 .DS_Store

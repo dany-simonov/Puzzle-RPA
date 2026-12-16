@@ -41,7 +41,7 @@ app.add_middleware(
 @app.middleware("http")
 async def add_cache_prevention_headers(request, call_next):
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static"):
+    if request.url.path in ("/", "/favicon.ico", "/favicon.svg") or request.url.path.startswith("/static"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
@@ -445,6 +445,9 @@ if frontend_dir.exists():
 
     @app.get("/favicon.ico")
     async def favicon_endpoint():
+        png = frontend_dir / "favicon.png"
+        if png.exists():
+            return FileResponse(str(png), media_type="image/png")
         return FileResponse(str(frontend_dir / "favicon.svg"), media_type="image/svg+xml")
 
     @app.get("/favicon.svg")
