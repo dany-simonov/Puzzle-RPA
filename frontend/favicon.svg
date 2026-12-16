@@ -1,25 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1A56DB"/>
-      <stop offset="100%" stop-color="#00D2B4"/>
-    </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#0F172A" flood-opacity="0.25"/>
-    </filter>
-  </defs>
-  <!-- Background Rounded Canvas -->
-  <rect width="32" height="32" rx="7.5" fill="url(#bgGrad)"/>
-  
-  <!-- 4 Puzzle Brand Tiles -->
-  <g filter="url(#shadow)">
-    <!-- Top-Left Tile (Pure White) -->
-    <rect x="5.5" y="5.5" width="9.5" height="9.5" rx="2.5" fill="#FFFFFF"/>
-    <!-- Top-Right Tile (Vibrant Cyan) -->
-    <rect x="17" y="5.5" width="9.5" height="9.5" rx="2.5" fill="#00D2B4"/>
-    <!-- Bottom-Left Tile (Vibrant Cyan) -->
-    <rect x="5.5" y="17" width="9.5" height="9.5" rx="2.5" fill="#00D2B4"/>
-    <!-- Bottom-Right Tile (White Accent) -->
-    <rect x="17" y="17" width="9.5" height="9.5" rx="2.5" fill="#FFFFFF" fill-opacity="0.9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <title>BiBot</title>
+  <path fill="#E05A2B" d="M25 3.5C33.5 2.5 42.5 8.5 44 18C45.2 25.5 41 28.5 40.5 34C40 40.5 33 45.5 25 45C16 44.5 11.5 46 6.5 39.5C2 33.5 3.5 25 6 19.5C8.5 14 9 5.5 25 3.5Z"/>
+  <g stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.85">
+    <line x1="17.5" y1="23" x2="30" y2="17"/>
+    <line x1="17.5" y1="23" x2="27.5" y2="31.5"/>
   </g>
+  <circle cx="17.5" cy="23" r="3" fill="#FFFFFF"/>
+  <circle cx="30" cy="17" r="2.4" fill="#FFFFFF"/>
+  <circle cx="27.5" cy="31.5" r="2.8" fill="#FFFFFF"/>
 </svg>

@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Query, Response, UploadFile, File, F
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from backend import config
@@ -19,11 +21,13 @@ from backend.engine.executor import Executor
 from backend.engine.exporter import export_csv, export_html, export_xlsx
 from backend.engine.session import Session
 from backend.guardrails import audit
+from backend.llm import health as model_health
+from backend.llm import registry
 from backend.llm.client import llm_compiler
 from backend.llm.limiter import limiter
 from backend.storage.repo import Store
 
-app = FastAPI(title="Puzzle RPA BI Chatbot", version="1.0.0")
+app = FastAPI(title="BiBot — Агентная BI-аналитика", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -91,6 +95,40 @@ class RenameRequest(BaseModel):
     new_title: str
 
 
+def build_telemetry(run_info: dict, source_name: str, plan, events: list, llm_ms: float, dag_ms: float) -> dict:
+    has_err = any(e.get("type") == "error" for e in events)
+    n_cmd = len(plan.commands)
+    fb = run_info.get("fallback_from")
+    model_name = run_info.get("model_name", "Fast Path")
+    provider = run_info.get("provider", "Local")
+    steps = [
+        {"key": "schema", "title": "Анализ схемы", "detail": "Чтение метапаспорта таблиц (без строк данных)", "ms": 0, "status": "ok"},
+        {"key": "plan", "title": "Планирование",
+         "detail": f"Execution Plan: {n_cmd} команд(ы) — {model_name} ({provider})"
+                   + (f"; автопереключение с {registry.get(fb)['name']}" if fb else ""),
+         "ms": int(llm_ms), "status": "ok"},
+        {"key": "ast", "title": "AST-валидация и самоисправление",
+         "detail": "sqlglot: только корневой SELECT; при ошибке запрос перегенерируется" if not has_err else "Обнаружена ошибка выполнения, план отклонён",
+         "ms": 0, "status": "error" if has_err else "ok"},
+        {"key": "polars", "title": "Локальное ядро Polars", "detail": "Расчёт метрик и рендер Plotly-графиков",
+         "ms": int(dag_ms), "status": "error" if has_err else "ok"},
+    ]
+    return {
+        "model": run_info.get("model", "fast_path"),
+        "model_name": model_name,
+        "provider": provider,
+        "fallback_from": registry.get(fb)["name"] if fb else None,
+        "fallback_reason": run_info.get("fallback_reason"),
+        "cached": bool(run_info.get("cached")),
+        "sql_ast": "Error" if has_err else "Valid",
+        "llm_ms": int(llm_ms),
+        "dag_ms": int(dag_ms),
+        "rows_sent": 0,
+        "source": source_name,
+        "steps": steps,
+    }
+
+
 @app.post("/api/chat")
 async def chat_endpoint(req: ChatRequest):
     session = get_session(req.session_id)
@@ -99,6 +137,7 @@ async def chat_endpoint(req: ChatRequest):
         raise HTTPException(status_code=400, detail="Пустое сообщение")
 
     # 1. Compile through LLM (or fast path) with safety check
+    t_start = time.perf_counter()
     try:
         plan, source_name = llm_compiler.compile(user_text, session.state, preferred_model=req.model)
     except audit.GuardrailError as e:
@@ -106,15 +145,20 @@ async def chat_endpoint(req: ChatRequest):
         ui_state = make_session_ui_state(session)
         return {
             "session_id": session.id,
-            "reply": f"Система безопасности Puzzle RPA (Zero Data Leakage): {e.message}",
+            "reply": f"Система безопасности BiBot (Zero Data Leakage): {e.message}",
             "source": "guardrail",
             "plan": {"commands": []},
             "events": [{"type": "security", **e.public()}],
             "state": ui_state,
         }
 
+    llm_ms = (time.perf_counter() - t_start) * 1000
+    run_info = dict(llm_compiler.last_run)
+
     # 2. Execute plan
+    t_exec = time.perf_counter()
     events = executor.run(session, plan, user_text=user_text)
+    dag_ms = (time.perf_counter() - t_exec) * 1000
 
     # 3. Autosave draft if dashboard exists
     if session.state.has_dashboard:
@@ -154,6 +198,7 @@ async def chat_endpoint(req: ChatRequest):
         "plan": plan.model_dump(),
         "events": events,
         "state": ui_state,
+        "telemetry": build_telemetry(run_info, source_name, plan, events, llm_ms, dag_ms),
     }
 
 
@@ -167,6 +212,13 @@ async def get_state_endpoint(sid: str):
 async def list_models_endpoint():
     from backend.llm.client import AVAILABLE_MODELS
     return {"models": AVAILABLE_MODELS, "active_model": llm_compiler.active_model}
+
+
+@app.get("/api/models/health")
+async def models_health_endpoint(refresh: bool = False):
+    data = await run_in_threadpool(model_health.get_health, refresh)
+    data["active_model"] = llm_compiler.active_model
+    return data
 
 
 @app.post("/api/models/select")
@@ -363,11 +415,11 @@ async def list_tables_endpoint():
 @app.get("/api/demo/prompts")
 async def demo_prompts_endpoint():
     """
-    Returns compact, curated demo prompts from Case.txt for instant one-click testing.
+    Returns compact, curated demo prompts for instant one-click testing.
     """
     return [
         {
-            "category": "Ключевые сценарии кейса",
+            "category": "Ключевые сценарии агента",
             "items": [
                 {"title": "План-факт за год", "text": "Собери дашборд по продажам: план-факт по регионам и торговым точкам за последний год"},
                 {"title": "Добавить % выполнения", "text": "Добавь колонку с процентом выполнения плана"},

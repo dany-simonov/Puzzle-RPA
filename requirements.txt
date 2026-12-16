@@ -11,3 +11,4 @@ xlsxwriter
 python-multipart
 pytest
 pytest-asyncio
+openai

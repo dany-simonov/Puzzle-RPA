@@ -28,3 +28,8 @@ docx_extracted.txt
 *.jpg
 *.jpeg
 .DS_Store
+# Личные и временные документы
+*.pdf
+*.docx
+Case.txt
+DOCKER_FIX.txt

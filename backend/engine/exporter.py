@@ -1,4 +1,4 @@
-import io
+﻿import io
 import json
 from datetime import date
 from typing import Literal
@@ -26,7 +26,7 @@ def export_xlsx(state: State) -> bytes:
     # Formats
     header_fmt = workbook.add_format({
         "bold": True,
-        "bg_color": "#2563EB",
+        "bg_color": "#1D4ED8",
         "font_color": "#FFFFFF",
         "border": 1,
         "font_name": "Segoe UI",
@@ -61,7 +61,7 @@ def export_xlsx(state: State) -> bytes:
     # Sheet 1: Dashboard Summary & KPIs
     ws_kpi = workbook.add_worksheet("Сводка и KPI")
     ws_kpi.hide_gridlines(False)
-    ws_kpi.write("A1", state.title or "Аналитический отчет Puzzle RPA", title_fmt)
+    ws_kpi.write("A1", state.title or "Аналитический отчет BiBot", title_fmt)
     ws_kpi.write("A2", f"Запрос: {state.query}", text_fmt)
     ws_kpi.write("A3", f"Период: {state.fetch.get('period_label', 'весь период')}", text_fmt)
 
@@ -137,7 +137,7 @@ def export_xlsx(state: State) -> bytes:
                     "name":       ["Данные таблицы", 0, measure_col_idx],
                     "categories": ["Данные таблицы", 1, dim_col_idx, limit_rows, dim_col_idx],
                     "values":     ["Данные таблицы", 1, measure_col_idx, limit_rows, measure_col_idx],
-                    "fill":       {"color": "#2563EB"},
+                    "fill":       {"color": "#1D4ED8"},
                 })
                 chart.set_title({"name": state.title or "Сводный график показателей"})
                 chart.set_legend({"position": "none"})
@@ -328,7 +328,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
     schema_json = json.dumps(schema, ensure_ascii=False)
     data_json = json.dumps(rows, ensure_ascii=False)
 
-    title = state.title or "Puzzle RPA BI Dashboard"
+    title = state.title or "BiBot Dashboard"
     query = state.query or ""
 
     return f"""<!DOCTYPE html>
@@ -336,7 +336,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{title} — Puzzle RPA BI</title>
+  <title>{title} — BiBot</title>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <style>
     :root {{
@@ -345,7 +345,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
       --text: #0F172A;
       --text-muted: #64748B;
       --border: #E2E8F0;
-      --primary: #2563EB;
+      --primary: #1D4ED8;
       --primary-light: #EFF6FF;
       --success: #10B981;
       --danger: #EF4444;
@@ -368,7 +368,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
 </head>
 <body>
   <div class="header">
-    <span class="badge">Автономный интерактивный отчет • Puzzle RPA</span>
+    <span class="badge">Автономный интерактивный отчет • BiBot</span>
     <h1>{title}</h1>
     <p class="subtitle">{query} • Выгружено: {total_row_count:,} строк</p>
   </div>
@@ -453,7 +453,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
             hoverinfo: 'label+value+percent',
             outsidetextfont: {{ color: 'transparent' }},
             insidetextfont: {{ color: '#FFFFFF', size: 11 }},
-            marker: {{ colors: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'] }}
+            marker: {{ colors: ['#1D4ED8', '#E05A2B', '#64748B', '#0EA5E9', '#F59E0B', '#94A3B8'] }}
           }}];
           layout.uniformtext = {{ mode: 'hide', minsize: 9 }};
           layout.showlegend = true;
@@ -466,7 +466,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
             y: c.labels,
             type: 'bar',
             orientation: 'h',
-            marker: {{ color: '#2563EB' }}
+            marker: {{ color: '#1D4ED8' }}
           }}];
           layout.yaxis.autorange = 'reversed';
         }} else if (c.type === 'line') {{
@@ -477,7 +477,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
               y: c.series[k],
               type: 'scatter',
               mode: 'lines+markers',
-              line: {{ width: 3, color: idx === 0 ? '#2563EB' : '#10B981' }},
+              line: {{ width: 3, color: idx === 0 ? '#1D4ED8' : '#10B981' }},
               marker: {{ size: 6 }}
             }});
           }});
@@ -488,7 +488,7 @@ def export_html(state: State, chart_payloads: list[dict] | None = None) -> str:
             }}];
           }}
         }} else {{
-          const palette = ['#2563EB', '#93C5FD', '#10B981'];
+          const palette = ['#1D4ED8', '#93C5FD', '#10B981'];
           keys.forEach((k, idx) => {{
             traces.push({{
               name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),

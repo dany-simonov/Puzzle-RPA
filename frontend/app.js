@@ -1,5 +1,5 @@
-/**
- * Puzzle RPA BI — Interactive Client Application
+﻿/**
+ * BiBot — Interactive Client Application
  * Zero Data Leakage Architecture (Client-Side Rendering & Filtering)
  */
 
@@ -7,10 +7,10 @@
   'use strict';
 
   // 1. Session Initialization
-  let sessionId = sessionStorage.getItem('puzzle_bi_sid');
+  let sessionId = sessionStorage.getItem('bibot_sid');
   if (!sessionId) {
     sessionId = 's_' + Math.random().toString(36).substring(2, 10);
-    sessionStorage.setItem('puzzle_bi_sid', sessionId);
+    sessionStorage.setItem('bibot_sid', sessionId);
   }
 
   let currentState = null;
@@ -97,37 +97,133 @@
   const filterSelections = { region: new Set(), outlet: new Set(), product: new Set(), contract: new Set() };
   const filterSelectAllActive = { region: false, outlet: false, product: false, contract: false };
 
-  // AI Model Selection Store
-  let currentActiveModel = localStorage.getItem('puzzle_model') || 'gemini-3.1-flash-lite';
+  // AI Model Selection Store (multi-model router)
+  const DEFAULT_MODEL = 'deepseek/deepseek-chat';
+  let currentActiveModel = localStorage.getItem('bibot_model') || DEFAULT_MODEL;
+  let modelsList = [];
+  let healthMap = {};
+  let healthLoading = false;
   const btnModelPicker = document.getElementById('btn-model-picker');
   const modelDropdownMenu = document.getElementById('model-dropdown-menu');
   const headerModelName = document.getElementById('header-model-name');
+  const headerModelDot = document.getElementById('header-model-dot');
+  const headerModelPing = document.getElementById('header-model-ping');
   const burgerModelSelect = document.getElementById('burger-model-select');
+
+  const STATUS_LABELS = { online: 'Работает', fallback: 'Fallback', offline: 'Офлайн-контур', unknown: 'Не проверена' };
+
+  function modelById(id) {
+    return modelsList.find((x) => x.id === id) || { id, name: id, provider_label: '', group: '' };
+  }
+
+  function modelStatus(id) {
+    const h = healthMap[id];
+    if (!h) return { status: 'unknown', latency_ms: null };
+    return h;
+  }
+
+  function pingText(h) {
+    return h && h.latency_ms != null && h.status === 'online' ? `${h.latency_ms} мс` : '';
+  }
+
+  function renderModelMenu() {
+    if (!modelDropdownMenu) return;
+    const groups = [];
+    modelsList.forEach((mdl) => {
+      let g = groups.find((x) => x.name === mdl.group);
+      if (!g) { g = { name: mdl.group, items: [] }; groups.push(g); }
+      g.items.push(mdl);
+    });
+    let html = `<div class="model-menu-head"><span>Мультимодельный роутер</span><button type="button" class="btn-check-models" id="btn-check-models" ${healthLoading ? 'disabled' : ''}>${healthLoading ? 'Проверка…' : 'Проверить модели'}</button></div>`;
+    groups.forEach((g) => {
+      html += `<div class="model-group-title">${escapeHtml(g.name)}</div>`;
+      g.items.forEach((mdl) => {
+        const h = modelStatus(mdl.id);
+        const ping = pingText(h);
+        const fb = h.status === 'fallback' && h.fallback_to ? `<div class="model-opt-fb">${h.detail ? escapeHtml(h.detail) + ' · ' : ''}автопереключение → ${escapeHtml(h.fallback_to)}</div>` : '';
+        html += `
+          <div class="model-opt ${mdl.id === currentActiveModel ? 'selected' : ''}" data-model="${escapeHtml(mdl.id)}">
+            <div class="model-opt-title">
+              <span class="model-opt-name"><span class="st-dot st-${h.status}" title="${STATUS_LABELS[h.status]}"></span>${escapeHtml(mdl.name)}</span>
+              <span class="model-opt-meta"><span class="model-provider">${escapeHtml(mdl.provider_label)}</span>${ping ? `<span class="model-latency">${ping}</span>` : ''}</span>
+            </div>
+            <div class="model-opt-desc">${escapeHtml(mdl.desc || '')}</div>
+            ${fb}
+          </div>`;
+      });
+    });
+    modelDropdownMenu.innerHTML = html;
+
+    if (burgerModelSelect) {
+      let sel = '';
+      groups.forEach((g) => {
+        sel += `<optgroup label="${escapeHtml(g.name)}">` + g.items.map((mdl) => `<option value="${escapeHtml(mdl.id)}">${escapeHtml(mdl.name)}</option>`).join('') + '</optgroup>';
+      });
+      burgerModelSelect.innerHTML = sel;
+      burgerModelSelect.value = currentActiveModel;
+    }
+  }
 
   function updateModelUI(modelId) {
     currentActiveModel = modelId;
-    localStorage.setItem('puzzle_model', modelId);
-
-    const modelNames = {
-      'gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite',
-      'gemini-3.5-flash-lite': 'Gemini 3.5 Flash',
-      'gemma-4-31b-it': 'Gemma 4 31B',
-      'mock': 'Локальный движок (Offline)',
-    };
-    const title = modelNames[modelId] || modelId;
-    if (headerModelName) headerModelName.innerText = title;
-    if (burgerModelSelect) burgerModelSelect.value = modelId;
-
-    if (modelDropdownMenu) {
-      modelDropdownMenu.querySelectorAll('.model-opt').forEach((opt) => {
-        opt.classList.toggle('selected', opt.getAttribute('data-model') === modelId);
-      });
+    localStorage.setItem('bibot_model', modelId);
+    const mdl = modelById(modelId);
+    const h = modelStatus(modelId);
+    if (headerModelName) headerModelName.innerText = mdl.name;
+    if (headerModelDot) headerModelDot.className = `model-dot st-${h.status}`;
+    if (headerModelPing) headerModelPing.innerText = pingText(h);
+    if (btnModelPicker) {
+      btnModelPicker.title = `${mdl.name} · ${STATUS_LABELS[h.status]}` + (h.status === 'fallback' && h.fallback_to ? ` → ${h.fallback_to}` : '');
     }
+    renderModelMenu();
+  }
+
+  async function selectModel(chosen) {
+    updateModelUI(chosen);
+    try {
+      await fetchApi('/api/models/select', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: chosen }),
+      });
+    } catch (err) {
+      console.warn('Model selection notification error', err);
+    }
+  }
+
+  async function loadModelHealth(force = false) {
+    healthLoading = true;
+    renderModelMenu();
+    try {
+      const data = await fetchApi(`/api/models/health${force ? '?refresh=true' : ''}`);
+      healthMap = {};
+      (data.models || []).forEach((x) => { healthMap[x.id] = x; });
+      if (force) {
+        const online = (data.models || []).filter((x) => x.status === 'online').length;
+        showToast(`Проверка завершена: онлайн ${online} из ${(data.models || []).length - 1} внешних моделей`, online ? 'success' : 'info');
+      }
+    } catch (e) {
+      console.warn('Model health check failed', e);
+    }
+    healthLoading = false;
+    updateModelUI(currentActiveModel);
+  }
+
+  async function loadModels() {
+    try {
+      const data = await fetchApi('/api/models');
+      modelsList = data.models || [];
+    } catch (e) {
+      modelsList = [];
+    }
+    if (!modelsList.some((x) => x.id === currentActiveModel)) currentActiveModel = DEFAULT_MODEL;
+    updateModelUI(currentActiveModel);
+    loadModelHealth(false);
   }
 
   // ================= Init =================
   async function init() {
-    updateModelUI(currentActiveModel);
+    await loadModels();
     setupEventListeners();
     await loadDemoPrompts();
     await refreshDashboardsCount();
@@ -186,7 +282,7 @@
     }
 
     btnNewChat.addEventListener('click', () => {
-      sessionStorage.removeItem('puzzle_bi_sid');
+      sessionStorage.removeItem('bibot_sid');
       window.location.reload();
     });
 
@@ -227,22 +323,16 @@
         modelDropdownMenu.classList.toggle('show');
       });
 
-      modelDropdownMenu.querySelectorAll('.model-opt').forEach((opt) => {
-        opt.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const chosen = opt.getAttribute('data-model');
-          updateModelUI(chosen);
-          modelDropdownMenu.classList.remove('show');
-          try {
-            await fetchApi('/api/models/select', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ model: chosen }),
-            });
-          } catch (err) {
-            console.warn('Model selection notification error', err);
-          }
-        });
+      modelDropdownMenu.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (e.target.closest('#btn-check-models')) {
+          await loadModelHealth(true);
+          return;
+        }
+        const opt = e.target.closest('.model-opt');
+        if (!opt) return;
+        modelDropdownMenu.classList.remove('show');
+        await selectModel(opt.getAttribute('data-model'));
       });
 
       document.addEventListener('click', (e) => {
@@ -255,17 +345,7 @@
     // Model Switching (Burger Drawer select)
     if (burgerModelSelect) {
       burgerModelSelect.addEventListener('change', async () => {
-        const chosen = burgerModelSelect.value;
-        updateModelUI(chosen);
-        try {
-          await fetchApi('/api/models/select', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: chosen }),
-          });
-        } catch (err) {
-          console.warn('Model selection notification error', err);
-        }
+        await selectModel(burgerModelSelect.value);
       });
     }
 
@@ -453,7 +533,7 @@
 
           appendBotMessage(`
             <div class="msg-hint">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E05A2B" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               Подключена новая таблица: <strong>«${escapeHtml(data.table_name)}»</strong> (${Number(data.row_count).toLocaleString('ru-RU')} строк, ${data.columns.length} колонок).
             </div>
           `);
@@ -731,7 +811,8 @@
 
     // Append Bot Thinking Placeholder
     const thinkingId = 'thinking_' + Date.now();
-    appendBotMessage('<span class="thinking-spinner"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="animation:spin 1s linear infinite;display:inline-block;vertical-align:middle;margin-right:6px;"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>Анализирую запрос и выполняю расчёты...</span>', thinkingId);
+    appendBotMessage(thinkingTraceHtml(), thinkingId);
+    const traceTimer = animateTrace(thinkingId);
 
     try {
       const data = await fetchApi('/api/chat', {
@@ -759,6 +840,7 @@
         thinkingEl.innerHTML = `<span style="color:var(--danger);display:inline-flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Ошибка: ${escapeHtml(err.message)}</span>`;
       }
     } finally {
+      clearInterval(traceTimer);
       isSending = false;
       btnSend.disabled = false;
       chatInput.focus();
@@ -846,7 +928,7 @@
     if (id) msg.id = id;
     msg.innerHTML = `
       <div class="msg-avatar">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="4" y="8" width="16" height="12" rx="4"/><circle cx="9" cy="14" r="1.5"/><circle cx="15" cy="14" r="1.5"/></svg>
+        <svg width="30" height="30" viewBox="0 0 48 48"><use href="#bibot-logo"/></svg>
       </div>
       <div class="msg-content">${htmlContent}</div>
     `;
@@ -877,15 +959,15 @@
             </div>
           `;
         } else if (ev.type === 'saved') {
-          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong> (v${ev.meta ? ev.meta.version || 1 : 1}).</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Дашборд успешно сохранён как <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong> (v${ev.meta ? ev.meta.version || 1 : 1}).</div>`;
         } else if (ev.type === 'renamed') {
-          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> Дашборд успешно переименован в <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong>.</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> Дашборд успешно переименован в <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong>.</div>`;
         } else if (ev.type === 'copied') {
-          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Создана копия дашборда: <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong>.</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E05A2B" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Создана копия дашборда: <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong>.</div>`;
         } else if (ev.type === 'deleted') {
           html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Дашборд <strong>«${escapeHtml(ev.meta ? ev.meta.title : '')}»</strong> удалён.</div>`;
         } else if (ev.type === 'calc') {
-          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00D2B4" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
+          html += `<div class="msg-hint"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E05A2B" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Добавлена расчётная колонка <strong>«${escapeHtml(ev.label)}»</strong>.</div>`;
         } else if (ev.type === 'error') {
           html = `
             <div class="msg-error-alert" style="color:#DC2626;background:#FEF2F2;border:1px solid #FCA5A5;padding:10px 14px;border-radius:10px;font-size:13px;display:flex;align-items:center;gap:8px;margin-top:2px;">
@@ -917,7 +999,7 @@
           } else {
             html += `
               <div class="msg-hint">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2" style="display:inline-block;vertical-align:text-bottom;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/></svg>
                 ${ev.query ? `По запросу «${escapeHtml(ev.query)}» сохранённых дашбордов не найдено. Напишите <em>«Собери отчёт по ${escapeHtml(ev.query)}»</em>, чтобы построить его.` : `У вас пока нет сохранённых дашбордов. Напишите <em>«Сохрани дашборд [Название]»</em>, чтобы зафиксировать текущий отчёт.`}
               </div>
             `;
@@ -926,6 +1008,7 @@
       });
     }
 
+    html += renderTelemetry(data.telemetry);
     appendBotMessage(html);
 
     // Bind clarify button clicks
@@ -935,6 +1018,44 @@
         sendMessage(q);
       };
     });
+  }
+
+  // ================= Agent Execution Trace & Telemetry =================
+  const TRACE_STEPS = [
+    { title: 'Анализ схемы', detail: 'Чтение метапаспорта таблиц (без строк данных)' },
+    { title: 'Планирование', detail: 'Построение Execution Plan и SQL выбранной моделью' },
+    { title: 'AST-валидация и самоисправление', detail: 'Проверка через sqlglot; при ошибке агент перегенерирует запрос' },
+    { title: 'Локальное ядро Polars', detail: 'Расчёт метрик и рендер Plotly-графиков' },
+  ];
+
+  function traceItemHtml(step, idx, state) {
+    const mark = state === 'done' ? '✓' : state === 'error' ? '!' : state === 'active' ? '' : idx + 1;
+    return `<li class="trace-step trace-${state}"><span class="trace-mark">${mark}</span><div class="trace-body"><div class="trace-title">${escapeHtml(step.title)}${step.ms ? `<span class="trace-ms">${step.ms} мс</span>` : ''}</div><div class="trace-detail">${escapeHtml(step.detail)}</div></div></li>`;
+  }
+
+  function thinkingTraceHtml() {
+    return `<div class="agent-trace live" data-active="0"><div class="trace-head">BiBot выполняет задачу…</div><ol class="trace-list">${TRACE_STEPS.map((s, i) => traceItemHtml(s, i, i === 0 ? 'active' : 'pending')).join('')}</ol></div>`;
+  }
+
+  function animateTrace(thinkingId) {
+    let i = 0;
+    const timer = setInterval(() => {
+      const el = document.getElementById(thinkingId);
+      if (!el) { clearInterval(timer); return; }
+      i = Math.min(i + 1, TRACE_STEPS.length - 1);
+      const list = el.querySelector('.trace-list');
+      if (list) list.innerHTML = TRACE_STEPS.map((s, k) => traceItemHtml(s, k, k < i ? 'done' : k === i ? 'active' : 'pending')).join('');
+    }, 900);
+    return timer;
+  }
+
+  function renderTelemetry(t) {
+    if (!t) return '';
+    const steps = (t.steps || []).map((s, i) => traceItemHtml(s, i, s.status === 'error' ? 'error' : 'done')).join('');
+    const fb = t.fallback_from ? ` | Fallback: ${escapeHtml(t.fallback_from)} → ${escapeHtml(t.model_name)}` : '';
+    const cached = t.cached ? ' | Cache' : '';
+    const line = `Model: ${escapeHtml(t.model_name)} (${escapeHtml(t.provider)}) | SQL AST: ${escapeHtml(t.sql_ast)} | Polars DAG: ${t.dag_ms} ms | Data sent: ${t.rows_sent} rows${fb}${cached}`;
+    return `<details class="agent-trace"><summary>Agent Execution Trace · ${(t.steps || []).length} шага</summary><ol class="trace-list">${steps}</ol></details><div class="telemetry-line">${line}</div>`;
   }
 
   function scrollChatBottom() {
@@ -1504,7 +1625,7 @@
         paper_bgcolor: 'transparent',
         plot_bgcolor: 'transparent',
         font: { family: 'Manrope, Inter, Segoe UI, sans-serif', size: 11, color: '#64748B' },
-        colorway: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
+        colorway: ['#1D4ED8', '#E05A2B', '#64748B', '#0EA5E9', '#F59E0B', '#94A3B8'],
         hovermode: 'closest',
         barmode: 'group',
         bargap: 0.22,
@@ -1572,7 +1693,7 @@
           outsidetextfont: { color: 'transparent' },
           insidetextfont: { color: '#FFFFFF', size: 11 },
           marker: {
-            colors: ['#1A56DB', '#00D2B4', '#6366F1', '#0EA5E9', '#F59E0B', '#94A3B8'],
+            colors: ['#1D4ED8', '#E05A2B', '#64748B', '#0EA5E9', '#F59E0B', '#94A3B8'],
           },
         }];
         layout.uniformtext = { mode: 'hide', minsize: 9 };
@@ -1609,7 +1730,7 @@
           type: 'bar',
           orientation: 'h',
           marker: {
-            color: isPctMetric ? '#00D2B4' : '#1A56DB',
+            color: isPctMetric ? '#E05A2B' : '#1D4ED8',
             line: { width: 0 },
           },
         }];
@@ -1635,7 +1756,7 @@
             y: c.series[k],
             type: 'scatter',
             mode: 'lines+markers',
-            line: { width: 3, color: idx === 0 ? '#1A56DB' : '#00D2B4' },
+            line: { width: 3, color: idx === 0 ? '#1D4ED8' : '#E05A2B' },
             marker: { size: 6 },
             hovertemplate: `<b>%{x}</b><br>${mLabel}: %{y:.1f}${isPctMetric ? '%' : ''}<extra></extra>`,
           });
@@ -1657,7 +1778,7 @@
       // 5. Grouped Bar / Standard Bar
       else {
         const keys = Object.keys(c.series || {});
-        const palette = ['#1A56DB', '#94A3B8', '#00D2B4', '#6366F1'];
+        const palette = ['#1D4ED8', '#94A3B8', '#E05A2B', '#64748B'];
         keys.forEach((k, idx) => {
           traces.push({
             name: (c.metrics_meta && c.metrics_meta[idx] ? c.metrics_meta[idx].label : k),
@@ -2072,7 +2193,7 @@
           <tr>
             <td colspan="5">
               <div class="audit-empty-state">
-                <div class="audit-shield"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#1A56DB" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                <div class="audit-shield"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
                 <h4>Активных инцидентов не зафиксировано</h4>
                 <p>
                   Все выполненные операции соответствуют эшелонированной политике безопасности <strong>Zero Data Leakage</strong>.

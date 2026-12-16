@@ -1,4 +1,4 @@
-import json
+﻿import json
 import re
 
 from backend.dsl import models as m
@@ -45,7 +45,7 @@ def build_state_descriptor(state: State) -> dict:
     }
 
 
-SYSTEM_PROMPT = """Ты — аналитический ИИ-компилятор (Intent-to-Spec Compiler) для платформы Puzzle RPA BI.
+SYSTEM_PROMPT = """Ты — аналитический ИИ-компилятор (Intent-to-Spec Compiler) для платформы BiBot (агентная BI-аналитика).
 Твоя цель: преобразовать запрос пользователя на русском языке в детерминированный JSON-план команд (Plan) согласно парадигме Zero Data Leakage.
 Ты работаешь ТОЛЬКО с метаданными схемы и состояния. Ты НИКОГДА не видишь строк данных и не выдумываешь цифры.
 

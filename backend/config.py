@@ -17,9 +17,12 @@ STORAGE_DIR = _path("STORAGE_DIR", "storage")
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-MODEL_PRIMARY = os.getenv("GEMINI_MODEL_PRIMARY", "gemini-3.1-flash-lite")
-MODEL_FALLBACK = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.5-flash-lite")
-MODEL_LAST_RESORT = os.getenv("GEMINI_MODEL_LAST_RESORT", "gemma-4-31b-it")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+MODEL_PRIMARY = os.getenv("MODEL_PRIMARY", "deepseek/deepseek-chat")
+MODEL_FALLBACK = os.getenv("MODEL_FALLBACK", "gemini-3.5-flash")
+MODEL_LAST_RESORT = os.getenv("MODEL_LAST_RESORT", "gemini-3.5-flash-lite")
+HEALTH_CACHE_SEC = 45
 LLM_CACHE_ENABLED = os.getenv("LLM_CACHE_ENABLED", "true").lower() == "true"
 LLM_MOCK = os.getenv("LLM_MOCK", "false").lower() == "true"
 

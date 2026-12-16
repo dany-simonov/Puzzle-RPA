@@ -7,9 +7,12 @@ from datetime import datetime, timezone
 from backend import config
 
 LIMITS = {
-    "gemini-3.1-flash-lite": {"rpm": 15, "rpd": 500},
-    "gemini-3.5-flash-lite": {"rpm": 15, "rpd": 500},
-    "gemma-4-31b-it": {"rpm": 30, "rpd": 14400},
+    "gemini-3.5-flash": {"rpm": 10, "rpd": 250},
+    "gemini-3.5-flash-lite": {"rpm": 15, "rpd": 1000},
+    "deepseek/deepseek-chat": {"rpm": 30, "rpd": 2000},
+    "deepseek/deepseek-r1-0528": {"rpm": 20, "rpd": 1000},
+    "qwen/qwen-2.5-72b-instruct": {"rpm": 30, "rpd": 2000},
+    "z-ai/glm-4.6": {"rpm": 30, "rpd": 2000},
     "default": {"rpm": 10, "rpd": 100},
 }
 

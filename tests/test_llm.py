@@ -77,7 +77,7 @@ def test_rate_limiter(tmp_path):
     assert r.can_call(model)
     r.record_call(model)
     st = r.stats()
-    assert "gemini-3.1-flash-lite" in st
+    assert "gemini-3.5-flash" in st
 
 
 def test_cache_hit(tmp_path):

@@ -166,15 +166,15 @@ def test_model_selection_endpoints(client):
     assert res_list.status_code == 200
     data = res_list.json()
     assert "models" in data
-    assert any(m["id"] == "gemini-3.1-flash-lite" for m in data["models"])
+    assert any(m["id"] == "deepseek/deepseek-chat" for m in data["models"])
     assert any(m["id"] == "mock" for m in data["models"])
 
-    res_sel = client.post("/api/models/select", json={"model": "gemini-3.5-flash-lite"})
+    res_sel = client.post("/api/models/select", json={"model": "gemini-3.5-flash"})
     assert res_sel.status_code == 200
-    assert res_sel.json()["active_model"] == "gemini-3.5-flash-lite"
+    assert res_sel.json()["active_model"] == "gemini-3.5-flash"
 
     # Reset back to default
-    client.post("/api/models/select", json={"model": "gemini-3.1-flash-lite"})
+    client.post("/api/models/select", json={"model": "deepseek/deepseek-chat"})
 
 
 def test_region_filter_stability_and_persistence(client):

@@ -1,4 +1,4 @@
-import pytest
+﻿import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.app import app
@@ -89,13 +89,13 @@ def test_security_blocked_chat(client):
 def test_frontend_serving(client):
     res = client.get("/")
     assert res.status_code == 200
-    assert "Puzzle RPA BI" in res.text
+    assert "BiBot" in res.text
     res_css = client.get("/static/style.css")
     assert res_css.status_code == 200
     assert "--bg-app" in res_css.text
     res_js = client.get("/static/app.js")
     assert res_js.status_code == 200
-    assert "puzzle_bi_sid" in res_js.text
+    assert "bibot_sid" in res_js.text
 
 
 def test_multiselect_and_heatmap_and_period_switch(client):
